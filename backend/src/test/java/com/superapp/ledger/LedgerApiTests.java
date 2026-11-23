@@ -56,6 +56,8 @@ class LedgerApiTests extends LedgerTestSupport {
 			"POST /api/ledger/admin/expenses", "POST /api/ledger/admin/payments",
 			"GET /api/ledger/admin/members/00000000-0000-0000-0000-000000000001/history",
 			"PUT /api/ledger/admin/expenses/00000000-0000-0000-0000-000000000001",
+			"POST /api/ledger/admin/expenses/00000000-0000-0000-0000-000000000001/reverse",
+			"POST /api/ledger/admin/expenses/00000000-0000-0000-0000-000000000001/restore",
 			"DELETE /api/ledger/admin/payments/00000000-0000-0000-0000-000000000001", "GET /api/ledger/admin/anything-else" })
 	void nonAdminsGet403OnEveryAdminEndpoint(String endpoint) throws Exception {
 		createMember("Anna", ANNA);
@@ -147,6 +149,32 @@ class LedgerApiTests extends LedgerTestSupport {
 	}
 
 	@Test
+	void negativePersonalAndGroupExpensesReduceEachMembersBalance() throws Exception {
+		String anna = createMember("Anna", ANNA);
+		String ben = createMember("Ben", BEN);
+		createGroup("2024-01-08", "Earlier session", participants(anna, "1"), 0, "\"shareAmount\":150000");
+
+		send(admin(), "POST", "/api/ledger/admin/expenses", """
+				{"type":"PERSONAL","date":"2024-01-09","note":"Anna covered supplies","participants":%s,"shareAmount":-50000}
+				""".formatted(participants(anna, "1"))).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.total").value(-50000));
+		assertThat(balanceOf(anna)).isEqualTo(100000);
+
+		String group = createGroup("2024-01-10", "Ben covered the court", participants(anna, "1", ben, "2"), 0, "\"total\":-100000");
+		assertThat(balanceOf(anna)).isEqualTo(66000);
+		assertThat(balanceOf(ben)).isEqualTo(-68000);
+		send(friend(BEN), "GET", "/api/ledger/me", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.member.balance").value(-68000))
+			.andExpect(jsonPath("$.member.history[0].amount").value(-68000))
+			.andExpect(jsonPath("$.member.history[0].shareAmount").value(-34000));
+
+		send(admin(), "POST", "/api/ledger/admin/expenses/" + group + "/reverse", null).andExpect(status().isOk());
+		assertThat(balanceOf(ben)).isZero();
+		send(admin(), "POST", "/api/ledger/admin/expenses/" + group + "/restore", null).andExpect(status().isOk());
+		assertThat(balanceOf(ben)).isEqualTo(-68000);
+	}
+
+	@Test
 	void editingAnExpenseChangesEveryParticipantsLineAtOnce() throws Exception {
 		String anna = createMember("Anna", ANNA);
 		String ben = createMember("Ben", BEN);
@@ -169,6 +197,51 @@ class LedgerApiTests extends LedgerTestSupport {
 		assertThat(balanceOf(anna)).isZero();
 		assertThat(balanceOf(ben)).isZero();
 		assertThat(jdbc.sql("SELECT count(*) FROM ledger.expense_share").query(Long.class).single()).isZero();
+	}
+
+	@Test
+	void reversingAndRestoringOneGroupExpenseChangesEveryShareAndKeepsItsHistory() throws Exception {
+		String anna = createMember("Anna", ANNA);
+		String ben = createMember("Ben", BEN);
+		String participants = participants(anna, "2", ben, "1");
+		String expense = createGroup("2024-01-09", "Wrong session", participants, 1, "\"shareAmount\":20000");
+		createGroup("2024-01-10", "Other session", participants(anna, "1"), 0, "\"shareAmount\":15000");
+		send(admin(), "POST", "/api/ledger/admin/payments", """
+				{"memberId":"%s","date":"2024-01-11","amount":20000}
+				""".formatted(anna)).andExpect(status().isCreated());
+		assertThat(balanceOf(anna)).isEqualTo(35000);
+		assertThat(balanceOf(ben)).isEqualTo(20000);
+
+		String path = "/api/ledger/admin/expenses/" + expense;
+		String reversedAt = com.jayway.jsonpath.JsonPath.read(body(send(admin(), "POST", path + "/reverse", null)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(expense))
+			.andExpect(jsonPath("$.participants", hasSize(2)))), "$.reversedAt");
+		send(admin(), "POST", path + "/reverse", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.reversedAt").value(reversedAt));
+		assertThat(balanceOf(anna)).isEqualTo(-5000);
+		assertThat(balanceOf(ben)).isZero();
+		send(friend(ANNA), "GET", "/api/ledger/me", null).andExpect(jsonPath("$.member.history", hasSize(2)))
+			.andExpect(jsonPath("$.member.history[0].kind").value("PAYMENT"))
+			.andExpect(jsonPath("$.member.history[0].balance").value(-5000))
+			.andExpect(jsonPath("$.member.history[1].note").value("Other session"));
+		send(friend(BEN), "GET", "/api/ledger/me", null).andExpect(jsonPath("$.member.history", hasSize(0)));
+		send(admin(), "GET", "/api/ledger/admin/expenses", null).andExpect(jsonPath("$", hasSize(2)))
+			.andExpect(jsonPath("$[0].reversedAt").doesNotExist())
+			.andExpect(jsonPath("$[1].reversedAt").value(reversedAt));
+		send(admin(), "PUT", path, """
+				{"type":"GROUP","date":"2024-01-09","note":"Edited","participants":%s,"shareAmount":10000}
+				""".formatted(participants)).andExpect(status().isConflict());
+		send(admin(), "DELETE", path, null).andExpect(status().isConflict());
+		send(admin(), "POST", path + "/restore", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.reversedAt").doesNotExist());
+		send(admin(), "POST", path + "/restore", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.reversedAt").doesNotExist());
+		assertThat(balanceOf(anna)).isEqualTo(35000);
+		assertThat(balanceOf(ben)).isEqualTo(20000);
+		send(friend(BEN), "GET", "/api/ledger/me", null).andExpect(jsonPath("$.member.history[0].note").value("Wrong session"));
+		send(admin(), "POST", path + "/reverse", null).andExpect(status().isOk());
+		assertThat(balanceOf(ben)).isZero();
 	}
 
 	@Test
@@ -211,8 +284,10 @@ class LedgerApiTests extends LedgerTestSupport {
 			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1}]",
 			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":0}],\"shareAmount\":1000",
 			"\"type\":\"GROUP\",\"participants\":[],\"shareAmount\":1000",
-			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1}],\"shareAmount\":-5",
+			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1}],\"shareAmount\":-1000000001",
 			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1}],\"shareAmount\":0",
+			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1}],\"total\":-1000000001",
+			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1}],\"total\":0",
 			"\"type\":\"GROUP\",\"participants\":[{\"memberId\":\"00000000-0000-0000-0000-000000000001\",\"shares\":1}],\"shareAmount\":1000",
 			"\"type\":\"PERSONAL\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":1},{\"memberId\":\"%2$s\",\"shares\":1}],\"shareAmount\":1000",
 			"\"type\":\"PERSONAL\",\"participants\":[{\"memberId\":\"%1$s\",\"shares\":2}],\"shareAmount\":1000",

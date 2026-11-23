@@ -2,6 +2,7 @@ import { Button, Dialog } from '@superapp/p5r-ds';
 import { useCallback, useState } from 'react';
 import { deletePayment, getMemberHistory, type Line, type Member } from './api';
 import { errorText } from './errors';
+import { ExpenseStatusDialog, type ExpenseStatusTarget } from './ExpenseStatusDialog';
 import { FormError } from './FormParts';
 import { History } from './History';
 import { useLoad } from './hooks';
@@ -27,6 +28,7 @@ export function MemberHistory({
   const loader = useCallback(() => getMemberHistory(memberId), [memberId]);
   const { load, reload } = useLoad(loader);
   const [removing, setRemoving] = useState<Line | null>(null);
+  const [reversing, setReversing] = useState<ExpenseStatusTarget | null>(null);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
@@ -71,8 +73,17 @@ export function MemberHistory({
           ) : (
             <History
               lines={history}
-              actions={(line) =>
-                line.kind === 'PAYMENT' && (
+              actions={(line) => {
+                if (!line.id) return null;
+                const { id, note, date } = line;
+                if (line.kind === 'EXPENSE') {
+                  return (
+                    <Button variant="light" size="sm" aria-label={t.expenses.reverse.aria(note)} onClick={() => setReversing({ id, note, date })}>
+                      {t.expenses.reverse.label}
+                    </Button>
+                  );
+                }
+                return (
                   <div className="phantom-ledger__actions">
                     <Button variant="light" size="sm" onClick={() => onEditPayment(member, line)}>
                       {t.edit}
@@ -81,10 +92,19 @@ export function MemberHistory({
                       {t.delete}
                     </Button>
                   </div>
-                )
-              }
+                );
+              }}
             />
           )}
+          <ExpenseStatusDialog
+            expense={reversing}
+            onCancel={() => setReversing(null)}
+            onChanged={() => {
+              setReversing(null);
+              reload();
+              onChanged();
+            }}
+          />
           <Dialog
             open={removing !== null}
             closeLabel={t.close}

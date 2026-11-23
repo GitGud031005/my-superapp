@@ -84,11 +84,11 @@ Tests and CI need no credentials: without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_
 
 ## Debt ledger
 
-One creditor, the **admin**; everyone else is a **member** (a name plus an optional email). Balances are never stored: they are always computed from expenses and payments, in whole đồng.
+Balances between the **admin** and each **member** are computed from expenses and payments in whole đồng. A positive balance is money the member owes the admin. A negative balance is money the admin owes the member.
 
 | Who | What they get |
 | --- | --- |
-| Admin | One screen: totals, a debt table (highest first) and buttons for group debt, personal debt, add member and all expenses, plus history and payments per row; the API under `/api/ledger/admin/**` |
+| Admin | Totals, a debt table, group and personal debt forms, expense history, and each member’s history and payments. The admin API lives under `/api/ledger/admin/**`. |
 | Member whose Google email matches | `My ledger`: their balance and their own lines only. They never see other members, only the total share count of a group expense |
 | Any other signed-in user | "No ledger is linked to this account" |
 
@@ -101,7 +101,7 @@ LEDGER_ADMIN_EMAILS=you@example.com
 
 Where the variable lives: `.env` locally (the backend and the compose `backend` service both read it), the Render dashboard (`render.yaml` declares it with `sync: false`) and `ledger-admin-emails` in the minikube `secrets.env`. Empty means nobody is admin.
 
-**Expenses.** A *personal* expense is one member times one share. A *group* expense has a price per share and participants with their shares (a person can take more than one share); the admin's own shares split the cost but create no debt. Entering a total instead gives `share = ceil(total / all shares)` rounded up to the next 1,000đ, and the form shows the difference before saving. Editing an expense changes every participant's line at once. Amount fields take `56k`, `56000` or `56.000`.
+**Expenses.** A *personal* expense is one share for one member. A *group* expense has a price per share and can include multiple shares per participant. The admin’s shares count toward the split and are left out of member balances. Enter a non-zero amount such as `56k` or `-56k`. Negative amounts reduce the participants’ balances. When splitting a total, Ledger rounds the magnitude per share up to the next 1,000đ and keeps the original sign. Editing, reversing, or restoring an expense updates every participant’s balance at once. Reversed expenses remain visible in the admin’s expense history.
 
 **API** (all authenticated, CSRF as for the rest of `/api`):
 
@@ -110,6 +110,7 @@ Where the variable lives: `.env` locally (the backend and the compose `backend` 
 | `GET /api/ledger/me` | `{admin, member: {name, balance, history[]} or null}`, newest line first, each with its running balance |
 | `GET/POST /api/ledger/admin/members`, `PUT/DELETE .../members/{id}`, `GET .../members/{id}/history` | members with balances (delete only when they have no entries) |
 | `GET/POST /api/ledger/admin/expenses`, `PUT/DELETE .../expenses/{id}` | expenses, newest first (`limit`, `offset`) |
+| `POST .../expenses/{id}/reverse`, `POST .../expenses/{id}/restore` | reverse or restore the expense for all participants |
 | `POST /api/ledger/admin/payments`, `PUT/DELETE .../payments/{id}` | payments |
 
 ## Containers

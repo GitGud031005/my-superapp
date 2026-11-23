@@ -54,6 +54,7 @@ export interface Expense {
   totalShares: number;
   total: number;
   participants: Participant[];
+  reversedAt?: string;
 }
 
 export interface ExpenseInput {
@@ -118,7 +119,8 @@ export const getMemberHistory = (id: string) => request<MemberHistory>('GET', `$
 export const listExpenses = (limit: number, offset: number) => request<Expense[]>('GET', `${ADMIN}/expenses?limit=${limit}&offset=${offset}`);
 export const createExpense = (input: ExpenseInput) => request<Expense>('POST', `${ADMIN}/expenses`, null, input);
 export const updateExpense = (id: string, input: ExpenseInput) => request<Expense>('PUT', `${ADMIN}/expenses/${id}`, null, input);
-export const deleteExpense = (id: string) => request<void>('DELETE', `${ADMIN}/expenses/${id}`);
+export const reverseExpense = (id: string) => request<Expense>('POST', `${ADMIN}/expenses/${id}/reverse`);
+export const restoreExpense = (id: string) => request<Expense>('POST', `${ADMIN}/expenses/${id}/restore`);
 export const createPayment = (input: PaymentInput) => request<Payment>('POST', `${ADMIN}/payments`, null, input);
 export const updatePayment = (id: string, input: PaymentInput) => request<Payment>('PUT', `${ADMIN}/payments/${id}`, null, input);
 export const deletePayment = (id: string) => request<void>('DELETE', `${ADMIN}/payments/${id}`);

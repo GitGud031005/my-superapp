@@ -1,6 +1,7 @@
 package com.superapp.ledger;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,7 +35,7 @@ final class LedgerApi {
 
 	record ExpenseInput(@NotNull ExpenseType type, @NotNull LocalDate date, @NotBlank @Size(max = 200) String note,
 			@NotEmpty @Size(max = 200) List<@Valid @NotNull ParticipantInput> participants, @Min(0) @Max(1000) Integer ownerShares,
-			@Positive @Max(MAX_AMOUNT) Long shareAmount, @Positive @Max(MAX_AMOUNT * 100) Long total) {
+			@Min(-MAX_AMOUNT) @Max(MAX_AMOUNT) Long shareAmount, @Min(-MAX_AMOUNT * 100) @Max(MAX_AMOUNT * 100) Long total) {
 
 	}
 
@@ -79,7 +80,7 @@ final class LedgerApi {
 	}
 
 	record Expense(UUID id, ExpenseType type, LocalDate date, String note, long shareAmount, int ownerShares, int totalShares, long total,
-			List<Participant> participants) {
+			List<Participant> participants, @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime reversedAt) {
 
 	}
 

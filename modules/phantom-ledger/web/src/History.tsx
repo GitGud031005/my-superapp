@@ -7,11 +7,13 @@ import { dateParts, formatMoney } from './money';
 
 function detail(t: Strings, line: Line): string {
   if (line.kind === 'PAYMENT') return t.history.payment;
+  const direction = line.amount < 0 ? t.history.ownerDebt : null;
   if (line.type === 'GROUP' && line.shares !== undefined && line.totalShares !== undefined) {
     const shares = t.history.shareOf(line.shares, line.totalShares);
-    return line.shareAmount ? `${shares} · ${t.history.each(formatMoney(line.shareAmount))}` : shares;
+    const split = line.shareAmount ? `${shares} · ${t.history.each(formatMoney(line.shareAmount))}` : shares;
+    return direction ? `${direction} · ${split}` : split;
   }
-  return t.history.personal;
+  return direction ?? t.history.personal;
 }
 
 export function History({ lines, actions }: { lines: Line[]; actions?: (line: Line) => ReactNode }) {

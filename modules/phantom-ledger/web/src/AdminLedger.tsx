@@ -50,7 +50,7 @@ function Stat({ label, index, children }: { label: string; index: number; childr
   );
 }
 
-export function AdminLedger({ mine }: { mine: Mine | null }) {
+export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshMine: () => void }) {
   const t = useT();
   const { load, stale, reload, refresh } = useLoad(listMembers);
   const [modal, setModalState] = useState<Modal | null>(null);
@@ -83,8 +83,13 @@ export function AdminLedger({ mine }: { mine: Mine | null }) {
     setModal('returnTo' in from ? (from.returnTo ?? null) : null);
   }
 
-  function saved(from: Modal, detail: string) {
+  function refreshBalances() {
     refresh();
+    if (mine) refreshMine();
+  }
+
+  function saved(from: Modal, detail: string) {
+    refreshBalances();
     setNotice(detail);
     leave(from);
   }
@@ -153,7 +158,7 @@ export function AdminLedger({ mine }: { mine: Mine | null }) {
           body: (
             <MemberHistory
               memberId={from.memberId}
-              onChanged={refresh}
+              onChanged={refreshBalances}
               onRecordPayment={(member) => setModal({ kind: 'payment', member, returnTo: from })}
               onEditPayment={(member, payment) => setModal({ kind: 'payment', member, payment, returnTo: from })}
               onEditMember={(member) => setModal({ kind: 'member', member, returnTo: from })}
@@ -166,7 +171,7 @@ export function AdminLedger({ mine }: { mine: Mine | null }) {
           closeButton: true,
           body: (
             <ExpensesList
-              onChanged={refresh}
+              onChanged={refreshBalances}
               onEdit={(expense) => setModal({ kind: expense.type === 'GROUP' ? 'group' : 'personal', expense, returnTo: from })}
             />
           ),
@@ -227,7 +232,7 @@ export function AdminLedger({ mine }: { mine: Mine | null }) {
                     {t.actions.addMember}
                   </Button>
                   <Button variant="light" size="sm" onClick={() => open({ kind: 'expenses' })}>
-                    {t.actions.allExpenses}
+                    {t.expenses.title}
                   </Button>
                   {mine && (
                     <Button variant="light" size="sm" onClick={() => open({ kind: 'mine' })}>

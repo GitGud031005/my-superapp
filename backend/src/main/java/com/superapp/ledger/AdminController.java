@@ -78,6 +78,16 @@ class AdminController {
 		return service.updateExpense(id, input);
 	}
 
+	@PostMapping("/expenses/{id}/reverse")
+	Expense reverseExpense(@PathVariable UUID id) {
+		return service.setExpenseReversed(id, true);
+	}
+
+	@PostMapping("/expenses/{id}/restore")
+	Expense restoreExpense(@PathVariable UUID id) {
+		return service.setExpenseReversed(id, false);
+	}
+
 	@DeleteMapping("/expenses/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void deleteExpense(@PathVariable UUID id) {

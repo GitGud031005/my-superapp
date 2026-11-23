@@ -28,7 +28,7 @@ class LedgerRepository {
 	private static final String MEMBER_WITH_BALANCE = """
 			SELECT m.id, m.name, m.email,
 				(COALESCE((SELECT sum(e.share_amount * s.shares) FROM ledger.expense_share s
-						JOIN ledger.expense e ON e.id = s.expense_id WHERE s.member_id = m.id), 0)
+						JOIN ledger.expense e ON e.id = s.expense_id WHERE s.member_id = m.id AND e.reversed_at IS NULL), 0)
 				- COALESCE((SELECT sum(p.amount) FROM ledger.payment p WHERE p.member_id = m.id), 0))::bigint AS balance
 			FROM ledger.member m
 			""";
@@ -102,7 +102,7 @@ class LedgerRepository {
 				SELECT e.id, e.type, e.occurred_on, e.note, e.share_amount, s.shares, e.created_at,
 					(SELECT sum(x.shares) FROM ledger.expense_share x WHERE x.expense_id = e.id) + e.owner_shares AS total_shares
 				FROM ledger.expense_share s JOIN ledger.expense e ON e.id = s.expense_id
-				WHERE s.member_id = :member
+				WHERE s.member_id = :member AND e.reversed_at IS NULL
 				""").param("member", memberId).query((rs, row) -> expenseEntry(rs)).list());
 		entries.addAll(jdbc.sql("""
 				SELECT id, occurred_on, note, amount, created_at FROM ledger.payment WHERE member_id = :member
@@ -145,7 +145,7 @@ class LedgerRepository {
 				UPDATE ledger.expense
 				SET type = :type, occurred_on = :date, note = :note, share_amount = :shareAmount, owner_shares = :ownerShares,
 					updated_at = clock_timestamp()
-				WHERE id = :id
+				WHERE id = :id AND reversed_at IS NULL
 				""")
 			.param("id", id)
 			.param("type", data.type().name())
@@ -172,19 +172,30 @@ class LedgerRepository {
 	}
 
 	boolean deleteExpense(UUID id) {
-		return jdbc.sql("DELETE FROM ledger.expense WHERE id = :id").param("id", id).update() == 1;
+		return jdbc.sql("DELETE FROM ledger.expense WHERE id = :id AND reversed_at IS NULL").param("id", id).update() == 1;
+	}
+
+	boolean setExpenseReversed(UUID id, boolean reversed) {
+		return jdbc.sql("""
+				UPDATE ledger.expense
+				SET reversed_at = CASE WHEN :reversed THEN COALESCE(reversed_at, clock_timestamp()) ELSE NULL END
+				WHERE id = :id
+				""")
+			.param("id", id)
+			.param("reversed", reversed)
+			.update() == 1;
 	}
 
 	List<Expense> expenses(int limit, int offset) {
 		return withParticipants(jdbc.sql("""
-				SELECT id, type, occurred_on, note, share_amount, owner_shares FROM ledger.expense
+				SELECT id, type, occurred_on, note, share_amount, owner_shares, reversed_at FROM ledger.expense
 				ORDER BY occurred_on DESC, created_at DESC, id LIMIT :limit OFFSET :offset
 				""").param("limit", limit).param("offset", offset).query((rs, row) -> expenseRow(rs)).list());
 	}
 
 	Optional<Expense> expense(UUID id) {
 		return withParticipants(jdbc
-			.sql("SELECT id, type, occurred_on, note, share_amount, owner_shares FROM ledger.expense WHERE id = :id")
+			.sql("SELECT id, type, occurred_on, note, share_amount, owner_shares, reversed_at FROM ledger.expense WHERE id = :id")
 			.param("id", id)
 			.query((rs, row) -> expenseRow(rs))
 			.list()).stream().findFirst();
@@ -192,7 +203,8 @@ class LedgerRepository {
 
 	private static Expense expenseRow(ResultSet rs) throws SQLException {
 		return new Expense(rs.getObject("id", UUID.class), ExpenseType.valueOf(rs.getString("type")), rs.getObject("occurred_on", LocalDate.class),
-				rs.getString("note"), rs.getLong("share_amount"), rs.getInt("owner_shares"), 0, 0, List.of());
+				rs.getString("note"), rs.getLong("share_amount"), rs.getInt("owner_shares"), 0, 0, List.of(),
+				rs.getObject("reversed_at", OffsetDateTime.class));
 	}
 
 	private List<Expense> withParticipants(List<Expense> expenses) {
@@ -214,7 +226,7 @@ class LedgerRepository {
 			List<Participant> participants = byExpense.getOrDefault(expense.id(), List.of());
 			int totalShares = participants.stream().mapToInt(Participant::shares).sum() + expense.ownerShares();
 			return new Expense(expense.id(), expense.type(), expense.date(), expense.note(), expense.shareAmount(), expense.ownerShares(),
-					totalShares, expense.shareAmount() * totalShares, participants);
+					totalShares, expense.shareAmount() * totalShares, participants, expense.reversedAt());
 		}).toList();
 	}
 

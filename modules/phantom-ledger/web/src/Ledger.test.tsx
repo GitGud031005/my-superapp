@@ -59,6 +59,7 @@ const expense: Expense = {
     { memberId: 'm-ben', name: 'Ben', shares: 1 },
   ],
 };
+const reversedExpense = { ...expense, reversedAt: '2024-01-12T10:00:00Z' };
 
 const adminMe = respond(200, { admin: true, member: null });
 
@@ -104,7 +105,7 @@ describe('friend view', () => {
     stubApi({ 'GET /api/ledger/me': respond(200, { admin: false, member: { name: 'Anna', balance: -5000, history: [] } }) });
     renderIn(<Ledger email="anna@example.com" />);
 
-    expect(await screen.findByText('You are ahead by')).toBeInTheDocument();
+    expect(await screen.findByText('You are owed')).toBeInTheDocument();
     expect(screen.getByText('Nothing has been recorded for you yet.')).toBeInTheDocument();
   });
 
@@ -143,7 +144,7 @@ describe('admin debt table', () => {
     expect(within(rows[3]).getByRole('cell', { name: '–' })).toBeInTheDocument();
     expect(within(rows[0]).getByText('120.000đ')).toBeInTheDocument();
     expect(within(rows[5]).getByText('-5.000đ')).toBeInTheDocument();
-    expect(within(rows[5]).getByText('Ahead')).toBeInTheDocument();
+    expect(within(rows[5]).getByText('You owe')).toBeInTheDocument();
     expect(within(rows[3]).getByText('Settled')).toBeInTheDocument();
   });
 
@@ -167,7 +168,7 @@ describe('admin debt table', () => {
     expect(within(stats).getByText('Total owed').nextElementSibling).toHaveTextContent('180.000đ');
     expect(within(stats).getByText('Still owe').nextElementSibling).toHaveTextContent('3 people');
     expect(within(stats).getByText('Settled').nextElementSibling).toHaveTextContent('2 people');
-    expect(within(stats).getByText('Ahead').nextElementSibling).toHaveTextContent('1 person');
+    expect(within(stats).getByText('People you owe').nextElementSibling).toHaveTextContent('1 person');
   });
 
   it('hides settled rows with the toggle but keeps people who are ahead', async () => {
@@ -202,7 +203,7 @@ describe('admin debt table', () => {
       'Group debt',
       'Personal debt',
       'Add member',
-      'All expenses',
+      'Expense history',
     ]);
     expect(document.querySelectorAll('.p5r-btn--primary')).toHaveLength(1);
     expect(within(bar).getByRole('button', { name: 'Group debt' })).toHaveClass('p5r-btn--primary');
@@ -374,7 +375,7 @@ describe('admin dialogs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save debt' }));
 
     expect(await screen.findByText('Error: Pick at least one member')).toBeInTheDocument();
-    expect(screen.getByText(/Write an amount like 56k/)).toBeInTheDocument();
+    expect(screen.getByText('Error: Enter a non-zero amount like 56k or -56k.')).toBeInTheDocument();
     expect(screen.getByText(/Write what this was for/)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/ledger/admin/expenses')).toBe(false);
   });
@@ -419,6 +420,23 @@ describe('admin dialogs', () => {
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull());
   });
 
+  it('previews and saves a negative expense as money the admin owes a member', async () => {
+    const fetchMock = stubApi(adminRoutes({
+      'POST /api/ledger/admin/expenses': respond(201, { ...expense, type: 'PERSONAL', note: 'Refund', total: -50000 }),
+    }));
+    renderIn(<Ledger email="boss@example.com" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Personal debt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Anna' }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '-50k' } });
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Refund' } });
+    expect(screen.getByText('You owe Anna 50.000đ for this. Their balance will decrease by 50.000đ.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save debt' }));
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(bodyOf(fetchMock, '/api/ledger/admin/expenses').body).toMatchObject({ type: 'PERSONAL', shareAmount: -50000 });
+  });
+
   it('labels the close button in the chosen language', async () => {
     stubApi(adminRoutes());
     renderIn(<Ledger email="boss@example.com" />, 'vi');
@@ -442,24 +460,73 @@ describe('admin dialogs', () => {
     expect(bodyOf(fetchMock, '/api/ledger/admin/members').body).toEqual({ name: 'Dara', email: '' });
   });
 
-  it('lists expenses newest first and deletes one after confirming', async () => {
-    let listed = 0;
+  it('keeps a reversed group expense in history after confirming', async () => {
     const fetchMock = stubApi(
       adminRoutes({
-        'GET /api/ledger/admin/expenses': () => (listed++ === 0 ? respond(200, [expense]) : respond(200, [])),
-        'DELETE /api/ledger/admin/expenses/e-1': respond(204),
+        'GET /api/ledger/admin/expenses': respond(200, [expense]),
+        'POST /api/ledger/admin/expenses/e-1/reverse': respond(200, reversedExpense),
       }),
     );
     renderIn(<Ledger email="boss@example.com" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'All expenses' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Expense history' }));
     expect(await screen.findByText(/Anna ×2, Ben · you ×1/)).toBeInTheDocument();
     expect(screen.getByText('Newest first')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Court' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete expense' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse Court' }));
+    expect(await screen.findByText(/every participant’s balance/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse expense' }));
 
-    expect(await screen.findByText('No expenses have been recorded yet.')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith('/api/ledger/admin/expenses/e-1', expect.objectContaining({ method: 'DELETE' }));
+    expect(await screen.findByText('Reversed')).toBeInTheDocument();
+    expect(screen.getByText(/Anna ×2, Ben · you ×1/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Court' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reverse Court' })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/ledger/admin/expenses/e-1/reverse', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('restores a reversed expense from expense history and refreshes the balances', async () => {
+    let restored = false;
+    const fetchMock = stubApi(adminRoutes({
+      'GET /api/ledger/admin/expenses': respond(200, [reversedExpense]),
+      'GET /api/ledger/admin/members': () => respond(200, restored ? [{ ...members[0], balance: 70000 }] : [members[0]]),
+      'POST /api/ledger/admin/expenses/e-1/restore': () => {
+        restored = true;
+        return respond(200, expense);
+      },
+    }));
+    renderIn(<Ledger email="boss@example.com" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Expense history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Court' }));
+    expect(await screen.findByText(/count toward every participant’s balance again/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore expense' }));
+
+    expect(await screen.findByRole('button', { name: 'Reverse Court' })).toBeInTheDocument();
+    expect(screen.queryByText('Reversed')).not.toBeInTheDocument();
+    expect(await within(screen.getByRole('table')).findByText('70.000đ')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/ledger/admin/expenses/e-1/restore', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('reverses the whole expense from a participant’s history and reloads their balance', async () => {
+    const before = [...history.slice(0, 2), { ...history[2], id: expense.id }];
+    let reversed = false;
+    stubApi(adminRoutes({
+      'GET /api/ledger/admin/members/m-anna/history': () => reversed
+        ? respond(200, { member: { ...members[0], balance: -10000 }, history: before.slice(0, 2) })
+        : respond(200, { member: members[0], history: before }),
+      'POST /api/ledger/admin/expenses/e-1/reverse': () => {
+        reversed = true;
+        return respond(200, reversedExpense);
+      },
+    }));
+    renderIn(<Ledger email="boss@example.com" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'History of Anna' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse Court' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse expense' }));
+
+    expect(await screen.findByText('10.000đ')).toBeInTheDocument();
+    expect(screen.queryByText('Court')).not.toBeInTheDocument();
+    expect(screen.getByText('Shuttlecocks')).toBeInTheDocument();
   });
 
   it('edits an expense from the list and returns to it', async () => {
@@ -471,7 +538,7 @@ describe('admin dialogs', () => {
     );
     renderIn(<Ledger email="boss@example.com" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'All expenses' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Expense history' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Court' }));
 
     expect(await screen.findByLabelText('Note')).toHaveValue('Court');
@@ -516,44 +583,45 @@ describe('admin dialogs', () => {
     expect(document.activeElement?.tagName).toBe('H2');
   });
 
-  it('sends one DELETE when the confirm button is pressed twice', async () => {
+  it('sends one reversal when the confirm button is pressed twice', async () => {
     let finish: (response: Response) => void = () => {};
     const fetchMock = stubApi(
       adminRoutes({
         'GET /api/ledger/admin/expenses': respond(200, [expense]),
-        'DELETE /api/ledger/admin/expenses/e-1': () => new Promise<Response>((resolve) => (finish = resolve)),
+        'POST /api/ledger/admin/expenses/e-1/reverse': () => new Promise<Response>((resolve) => (finish = resolve)),
       }),
     );
     renderIn(<Ledger email="boss@example.com" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'All expenses' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete Court' }));
-    const confirm = await screen.findByRole('button', { name: 'Delete expense' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Expense history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse Court' }));
+    const confirm = await screen.findByRole('button', { name: 'Reverse expense' });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
 
     expect(confirm).toBeDisabled();
-    finish(respond(204));
-    await waitFor(() => expect(confirm).toBeEnabled());
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+    finish(respond(200, reversedExpense));
+    expect(await screen.findByText('Reversed')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
   });
 
-  it('does not call a delete failed when only the reload afterwards fails', async () => {
-    let listed = 0;
+  it('lets the admin retry a failed reversal', async () => {
+    let attempts = 0;
     stubApi(
       adminRoutes({
-        'GET /api/ledger/admin/expenses': () => (listed++ === 0 ? respond(200, [expense]) : respond(500)),
-        'DELETE /api/ledger/admin/expenses/e-1': respond(204),
+        'GET /api/ledger/admin/expenses': respond(200, [expense]),
+        'POST /api/ledger/admin/expenses/e-1/reverse': () => (attempts++ === 0 ? respond(500) : respond(200, reversedExpense)),
       }),
     );
     renderIn(<Ledger email="boss@example.com" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'All expenses' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete Court' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete expense' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Expense history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse Court' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse expense' }));
 
-    expect(await screen.findByText(/The expense was deleted, but the list could not be reloaded/)).toBeInTheDocument();
-    expect(screen.queryByText(/Could not delete that expense/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Could not reverse that expense/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reverse expense' }));
+    expect(await screen.findByText('Reversed')).toBeInTheDocument();
   });
 
   it('warns that balances may be stale when the refresh after a save fails, and retries', async () => {

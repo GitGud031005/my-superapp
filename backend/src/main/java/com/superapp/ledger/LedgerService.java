@@ -8,11 +8,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.superapp.identity.CurrentUser;
@@ -47,13 +49,13 @@ class LedgerService {
 		this.access = access;
 	}
 
-	/** Per-share price for splitting a total: the even split rounded up to the next 1,000đ. */
+	/** Split the magnitude, round up to the next 1,000đ, then apply the original sign. */
 	static long shareFromTotal(long total, int totalShares) {
-		long evenSplit = Math.ceilDiv(total, totalShares);
-		return Math.ceilDiv(evenSplit, ROUNDING) * ROUNDING;
+		long evenSplit = Math.ceilDiv(Math.abs(total), totalShares);
+		return Math.ceilDiv(evenSplit, ROUNDING) * ROUNDING * Long.signum(total);
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	MyLedger myLedger(CurrentUser user) {
 		Mine mine = user.emailVerified() ? repository.memberByEmail(user.email())
 			.map((member) -> new Mine(member.name(), member.balance(), lines(member.id()).stream().map(Line::withoutId).toList()))
@@ -96,13 +98,13 @@ class LedgerService {
 		}
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	MemberHistory history(UUID memberId) {
 		Member member = repository.member(memberId).orElseThrow(() -> notFound("member"));
 		return new MemberHistory(member, lines(memberId));
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	List<Expense> expenses(int limit, int offset) {
 		return repository.expenses(Math.clamp(limit, 1, 200), Math.max(offset, 0));
 	}
@@ -113,15 +115,22 @@ class LedgerService {
 
 	Expense updateExpense(UUID id, ExpenseInput input) {
 		if (!repository.updateExpense(id, expenseData(input))) {
-			throw notFound("expense");
+			throw expenseUnavailable(id);
 		}
 		return repository.expense(id).orElseThrow();
 	}
 
 	void deleteExpense(UUID id) {
 		if (!repository.deleteExpense(id)) {
+			throw expenseUnavailable(id);
+		}
+	}
+
+	Expense setExpenseReversed(UUID id, boolean reversed) {
+		if (!repository.setExpenseReversed(id, reversed)) {
 			throw notFound("expense");
 		}
+		return repository.expense(id).orElseThrow();
 	}
 
 	Payment createPayment(PaymentInput input) {
@@ -156,6 +165,9 @@ class LedgerService {
 	}
 
 	private ExpenseData expenseData(ExpenseInput input) {
+		if (Objects.equals(input.shareAmount(), 0L) || Objects.equals(input.total(), 0L)) {
+			throw new LedgerException(HttpStatus.BAD_REQUEST, "The expense amount must be non-zero.");
+		}
 		Map<UUID, Integer> shares = new LinkedHashMap<>();
 		for (ParticipantInput participant : input.participants()) {
 			if (shares.put(participant.memberId(), participant.shares()) != null) {
@@ -181,7 +193,7 @@ class LedgerService {
 		}
 		long shareAmount = input.shareAmount() != null ? input.shareAmount()
 				: shareFromTotal(input.total(), shares.values().stream().mapToInt(Integer::intValue).sum() + ownerShares);
-		if (shareAmount > LedgerApi.MAX_AMOUNT) {
+		if (Math.abs(shareAmount) > LedgerApi.MAX_AMOUNT) {
 			throw new LedgerException(HttpStatus.BAD_REQUEST, "The price per share is too large.");
 		}
 		return new ExpenseData(input.type(), input.date(), note, shareAmount, ownerShares, shares);
@@ -203,6 +215,11 @@ class LedgerService {
 
 	private static String email(String text) {
 		return text == null || text.isBlank() ? null : text.strip().toLowerCase(Locale.ROOT);
+	}
+
+	private LedgerException expenseUnavailable(UUID id) {
+		return repository.expense(id).filter((expense) -> expense.reversedAt() != null).isPresent()
+				? new LedgerException(HttpStatus.CONFLICT, "This expense has already been reversed.") : notFound("expense");
 	}
 
 	private static LedgerException notFound(String what) {

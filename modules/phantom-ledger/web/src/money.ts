@@ -10,16 +10,19 @@ export function formatMoney(amount: number): string {
 
 export function parseAmount(input: string): number | null {
   const text = input.trim().replace(/\s*(đ|d|vnd)$/i, '');
-  const thousands = /^(\d{1,12})(?:[.,](\d{1,3}))?k$/i.exec(text);
-  if (thousands) return Number(thousands[1]) * 1000 + Number((thousands[2] ?? '').padEnd(3, '0'));
-  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(text)) return Number(text.replace(/[.,]/g, ''));
-  if (/^\d{1,15}$/.test(text)) return Number(text);
+  const negative = /^[-−]/.test(text);
+  const digits = negative ? text.slice(1) : text;
+  const sign = negative ? -1 : 1;
+  const thousands = /^(\d{1,12})(?:[.,](\d{1,3}))?k$/i.exec(digits);
+  if (thousands) return sign * (Number(thousands[1]) * 1000 + Number((thousands[2] ?? '').padEnd(3, '0')));
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(digits)) return sign * Number(digits.replace(/[.,]/g, ''));
+  if (/^\d{1,15}$/.test(digits)) return sign * Number(digits);
   return null;
 }
 
 export function shareFromTotal(total: number, totalShares: number): number {
-  const evenSplit = Math.ceil(total / totalShares);
-  return Math.ceil(evenSplit / ROUNDING) * ROUNDING;
+  const evenSplit = Math.ceil(Math.abs(total) / totalShares);
+  return Math.ceil(evenSplit / ROUNDING) * ROUNDING * Math.sign(total);
 }
 
 export function todayIso(): string {
@@ -63,14 +66,14 @@ export function splitPreview(
   amount: number | null,
 ): SplitPreview | null {
   const totalShares = people.reduce((sum, person) => sum + person.shares, 0) + ownerShares;
-  if (amount === null || amount <= 0 || totalShares === 0) return null;
+  if (amount === null || amount === 0 || totalShares === 0) return null;
   const sharePrice = pricing === 'total' ? shareFromTotal(amount, totalShares) : amount;
   const total = sharePrice * totalShares;
   return {
     totalShares,
     sharePrice,
     total,
-    over: pricing === 'total' ? total - amount : 0,
+    over: pricing === 'total' ? Math.abs(total) - Math.abs(amount) : 0,
     perPerson: people.map((person) => ({ ...person, amount: sharePrice * person.shares })),
   };
 }

@@ -13,12 +13,15 @@ describe('parseAmount', () => {
     ['22,5k', 22500],
     [' 23k ', 23000],
     ['56.000đ', 56000],
+    ['-5k', -5000],
+    ['-56.000đ', -56000],
+    ['−12000', -12000],
     ['0', 0],
   ])('reads %s as %i', (text, expected) => {
     expect(parseAmount(text)).toBe(expected);
   });
 
-  it.each(['', 'k', 'abc', '5.5', '56.00', '12.3456k', '-5k', '56 000', '5kk'])('rejects "%s"', (text) => {
+  it.each(['', 'k', 'abc', '5.5', '56.00', '12.3456k', '--5k', '56 000', '5kk'])('rejects "%s"', (text) => {
     expect(parseAmount(text)).toBeNull();
   });
 });
@@ -70,13 +73,19 @@ describe('splitPreview', () => {
       ],
     });
     expect(splitPreview(people, 0, 'total', 100000)).toMatchObject({ sharePrice: 34000, total: 102000, over: 2000 });
+    expect(splitPreview(people, 0, 'total', -100000)).toMatchObject({
+      sharePrice: -34000,
+      total: -102000,
+      over: 2000,
+      perPerson: [{ id: 'a', amount: -68000 }, { id: 'b', amount: -34000 }],
+    });
   });
 
   it('multiplies a per-share price by the shares and never reports a difference', () => {
     expect(splitPreview(people, 1, 'share', 23000)).toMatchObject({ totalShares: 4, sharePrice: 23000, total: 92000, over: 0 });
   });
 
-  it('has nothing to show without shares or a positive amount', () => {
+  it('has nothing to show without shares or a non-zero amount', () => {
     expect(splitPreview([], 0, 'share', 23000)).toBeNull();
     expect(splitPreview(people, 0, 'share', null)).toBeNull();
     expect(splitPreview(people, 0, 'share', 0)).toBeNull();

@@ -35,7 +35,7 @@ export function PersonalDebtForm({
     const next: Errors = {};
     if (!note.trim()) next.note = t.noteRequired;
     if (!member) next.member = `${t.fieldErrorLabel}: ${t.personal.whoRequired}`;
-    if (amount === null || amount <= 0) next.amount = t.amountInvalid;
+    if (amount === null || amount === 0) next.amount = t.debtAmountInvalid;
     setErrors(next);
     if (Object.keys(next).length > 0 || !member || amount === null) return;
 
@@ -68,12 +68,11 @@ export function PersonalDebtForm({
       />
       <TextField
         label={t.personal.amount}
-        hint={t.amountHint}
+        hint={t.debtAmountHint}
         value={amountText}
         onChange={(event) => setAmountText(event.target.value)}
         error={errors.amount}
         autoComplete="off"
-        inputMode="numeric"
       />
       <TextField label={t.date} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
       <TextField
@@ -85,9 +84,9 @@ export function PersonalDebtForm({
         maxLength={200}
       />
 
-      {member && amount !== null && amount > 0 && (
+      {member && amount !== null && amount !== 0 && (
         <p className="phantom-ledger__preview" aria-live="polite">
-          {t.personal.preview(formatMoney(amount), member.name)}
+          {amount < 0 ? t.personal.creditPreview(formatMoney(-amount), member.name) : t.personal.preview(formatMoney(amount), member.name)}
         </p>
       )}
 

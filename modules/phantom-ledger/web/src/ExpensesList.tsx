@@ -1,7 +1,8 @@
-import { Button, Dialog, Panel, Tag } from '@superapp/p5r-ds';
+import { Button, Panel, Tag } from '@superapp/p5r-ds';
 import { useEffect, useState } from 'react';
-import { deleteExpense, listExpenses, type Expense } from './api';
+import { listExpenses, type Expense } from './api';
 import { errorText } from './errors';
+import { ExpenseStatusDialog } from './ExpenseStatusDialog';
 import { FormError } from './FormParts';
 import type { Strings } from './i18n';
 import { useLang, useT } from './i18nContext';
@@ -24,9 +25,8 @@ export function ExpensesList({ onEdit, onChanged }: { onEdit: (expense: Expense)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [failure, setFailure] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
-  const [removing, setRemoving] = useState<Expense | null>(null);
+  const [statusTarget, setStatusTarget] = useState<Expense | null>(null);
   const [error, setError] = useState('');
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -47,13 +47,6 @@ export function ExpensesList({ onEdit, onChanged }: { onEdit: (expense: Expense)
     };
   }, [attempt]);
 
-  async function refetch() {
-    const limit = Math.max(PAGE, expenses.length);
-    const next = await listExpenses(limit, 0);
-    setExpenses(next);
-    setHasMore(next.length === limit);
-  }
-
   async function showMore() {
     setError('');
     try {
@@ -65,26 +58,10 @@ export function ExpensesList({ onEdit, onChanged }: { onEdit: (expense: Expense)
     }
   }
 
-  async function remove() {
-    if (!removing || deleting) return;
-    setDeleting(true);
-    try {
-      await deleteExpense(removing.id);
-    } catch (reason) {
-      setRemoving(null);
-      setError(`${t.expenses.deleteFailed} ${errorText(t, reason)}`);
-      setDeleting(false);
-      return;
-    }
-    setRemoving(null);
-    setError('');
+  function updateExpenseStatus(expense: Expense) {
+    setExpenses((current) => current.map((row) => (row.id === expense.id ? expense : row)));
+    setStatusTarget(null);
     onChanged();
-    try {
-      await refetch();
-    } catch (reason) {
-      setError(`${t.expenses.refreshFailed} ${errorText(t, reason)}`);
-    }
-    setDeleting(false);
   }
 
   if (status === 'loading') {
@@ -134,12 +111,23 @@ export function ExpensesList({ onEdit, onChanged }: { onEdit: (expense: Expense)
                   <Tag tone={expense.type === 'GROUP' ? 'red' : 'white'}>{expense.type === 'GROUP' ? t.expenses.group : t.expenses.personal}</Tag>
                 </div>
                 <div className="phantom-ledger__actions">
-                  <Button variant="light" size="sm" aria-label={t.expenses.editAria(expense.note)} onClick={() => onEdit(expense)}>
-                    {t.edit}
-                  </Button>
-                  <Button variant="light" size="sm" aria-label={t.expenses.deleteAria(expense.note)} onClick={() => setRemoving(expense)}>
-                    {t.delete}
-                  </Button>
+                  {expense.reversedAt ? (
+                    <>
+                      <Tag tone="white">{t.expenses.reversed}</Tag>
+                      <Button variant="light" size="sm" aria-label={t.expenses.restore.aria(expense.note)} onClick={() => setStatusTarget(expense)}>
+                        {t.expenses.restore.label}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="light" size="sm" aria-label={t.expenses.editAria(expense.note)} onClick={() => onEdit(expense)}>
+                        {t.edit}
+                      </Button>
+                      <Button variant="light" size="sm" aria-label={t.expenses.reverse.aria(expense.note)} onClick={() => setStatusTarget(expense)}>
+                        {t.expenses.reverse.label}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
@@ -151,22 +139,7 @@ export function ExpensesList({ onEdit, onChanged }: { onEdit: (expense: Expense)
           <Button onClick={() => void showMore()}>{t.expenses.showMore}</Button>
         </div>
       )}
-      <Dialog
-        open={removing !== null}
-        closeLabel={t.close}
-        title={t.expenses.deleteTitle}
-        onClose={() => setRemoving(null)}
-        actions={
-          <>
-            <Button onClick={() => setRemoving(null)}>{t.expenses.keep}</Button>
-            <Button variant="primary" disabled={deleting} onClick={() => void remove()}>
-              {t.expenses.delete}
-            </Button>
-          </>
-        }
-      >
-        {removing && t.expenses.deleteText(removing.note, formatDate(removing.date, lang))}
-      </Dialog>
+      <ExpenseStatusDialog expense={statusTarget} onCancel={() => setStatusTarget(null)} onChanged={updateExpenseStatus} />
     </div>
   );
 }

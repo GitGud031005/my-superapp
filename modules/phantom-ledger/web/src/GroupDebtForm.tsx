@@ -51,7 +51,7 @@ export function GroupDebtForm({
     const next: Errors = {};
     if (!note.trim()) next.note = t.noteRequired;
     if (picked.length === 0) next.participants = `${t.fieldErrorLabel}: ${t.group.whoRequired}`;
-    if (amount === null || amount <= 0) next.amount = t.amountInvalid;
+    if (amount === null || amount === 0) next.amount = t.debtAmountInvalid;
     setErrors(next);
     if (Object.keys(next).length > 0 || amount === null) return;
 
@@ -131,12 +131,11 @@ export function GroupDebtForm({
       />
       <TextField
         label={pricing === 'total' ? t.group.total : t.group.perShare}
-        hint={t.amountHint}
+        hint={t.debtAmountHint}
         value={amountText}
         onChange={(event) => setAmountText(event.target.value)}
         error={errors.amount}
         autoComplete="off"
-        inputMode="numeric"
       />
 
       {preview && amount !== null && (
@@ -146,8 +145,8 @@ export function GroupDebtForm({
           </p>
           {pricing === 'total' && (
             <p>
-              {t.group.rounded(formatMoney(amount), preview.totalShares, formatMoney(preview.sharePrice))}{' '}
-              {preview.over > 0 ? t.group.over(formatMoney(preview.over)) : t.group.exact}
+              {(amount < 0 ? t.group.roundedCredit : t.group.rounded)(formatMoney(amount), preview.totalShares, formatMoney(preview.sharePrice))}{' '}
+              {preview.over > 0 ? (amount < 0 ? t.group.creditDifference : t.group.over)(formatMoney(preview.over)) : t.group.exact}
             </p>
           )}
           <ul className="phantom-ledger__split">
