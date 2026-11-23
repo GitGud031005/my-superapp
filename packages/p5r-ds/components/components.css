@@ -4,6 +4,26 @@
 
 .p5r-sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 
+/* ---------- Scrollbars ---------- */
+@media (forced-colors: none){
+  .p5r-scope{ scrollbar-color:var(--accent-primary) var(--surface-panel-dark); }
+  @media (pointer: fine){
+    /* Non-auto scrollbar-color takes precedence over the scrollbar pseudo-elements. */
+    @supports selector(::-webkit-scrollbar-thumb){
+      .p5r-scope{ scrollbar-color:auto; }
+      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar{ width:var(--space-3); height:var(--space-3); }
+      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-track,
+      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-corner{ background:var(--surface-panel-dark); }
+      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-thumb{
+        background:var(--accent-primary); border:2px solid var(--surface-panel-dark);
+        border-radius:var(--radius-none); box-shadow:inset 2px 0 0 var(--stroke-on-dark);
+      }
+      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-thumb:hover{ background:var(--accent-primary-hover); }
+      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-thumb:active{ background:var(--accent-primary-hover-dark); }
+    }
+  }
+}
+
 /* ---------- Button ---------- */
 /* Keep the button's hit area fixed while the face, label and echo plate move. */
 .p5r-btn{
@@ -305,12 +325,10 @@ button.p5r-card:focus-visible{ outline:3px solid var(--focus-ring); outline-offs
   content:''; position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.2; mix-blend-mode:multiply;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-/* The front sets the card height when the message needs more room. The back fills the same box. */
-.p5r-card__front{ position:relative; inset:auto; display:grid; grid-area:1 / 1; container-type:inline-size; background:var(--bullseye); }
+.p5r-card__front{ position:relative; inset:auto; display:grid; grid-area:1 / 1; background:var(--bullseye); }
 .p5r-card__front-inner{
-  position:relative; z-index:1; display:grid; grid-template-columns:22% minmax(0,1fr);
-  grid-template-rows:clamp(var(--space-7),18cqw,var(--space-10)) minmax(min-content,1fr) clamp(var(--space-4),5cqw,var(--space-7));
-  gap:2cqw; padding:4.5cqw;
+  position:absolute; inset:5% 4.5% 4.5%; z-index:1; display:grid; grid-template-columns:22% minmax(0,1fr);
+  grid-template-rows:27% minmax(0,1fr) 11%; column-gap:2cqw; row-gap:1.5cqh;
 }
 .p5r-card__corner{ display:grid; grid-template-rows:minmax(0,1fr) 22%; min-height:0; }
 .p5r-card__logo{ display:block; min-height:0; object-fit:contain; height:100%; width:auto; max-width:100%; justify-self:center; }
@@ -319,24 +337,30 @@ button.p5r-card:focus-visible{ outline:3px solid var(--focus-ring); outline-offs
   border:var(--outline-w) solid var(--stroke-on-dark); box-sizing:border-box;
   clip-path:var(--clip-torn); transform:rotate(var(--tilt-md));
 }
-.p5r-card__body{
-  align-self:center; grid-column:1 / -1; min-inline-size:0;
-  padding:clamp(var(--space-2),2.5cqw,var(--space-5));
-  border-inline-start:var(--outline-thick-w) solid var(--accent-primary);
-  background:var(--surface-panel-light); color:var(--text-on-light);
-  box-shadow:var(--shadow-hard-sm);
-  font:var(--weight-body) clamp(var(--text-body-md),3cqw,var(--text-heading-md))/var(--leading-normal) var(--font-body);
-  text-align:start; white-space:pre-wrap; overflow-wrap:anywhere;
-}
-.p5r-card__sig{ display:flex; min-height:0; grid-column:1 / -1; }
-.p5r-card__sig > .p5r-ransom{ flex:1; }
+.p5r-card__body, .p5r-card__sig{ display:flex; min-height:0; grid-column:1 / -1; }
+.p5r-card__body > .p5r-ransom, .p5r-card__sig > .p5r-ransom{ flex:1; }
+.p5r-card__message{ display:none; }
 .p5r-card__back{ transform:rotateY(180deg); background:var(--bullseye-back); }
 .p5r-card__back-inner{ position:absolute; inset:5% 6% 7%; z-index:1; display:grid; grid-template-rows:minmax(0,1fr) 19%; justify-items:center; row-gap:1cqh; }
 .p5r-card__back-inner .p5r-ransom{ width:82%; }
-/* On narrow screens the card turns portrait so the message keeps a readable size */
+/* On narrow cards the front grows with the readable message. The back fills the same box. */
 @container p5r-card (max-width: 560px){
   .p5r-card{ --card-ratio:.72; --card-angle:0deg; }
-  .p5r-card__front-inner{ grid-template-columns:30% minmax(0,1fr); }
+  .p5r-card__front{ container-type:inline-size; }
+  .p5r-card__front-inner{
+    position:relative; inset:auto; grid-template-columns:30% minmax(0,1fr);
+    grid-template-rows:clamp(var(--space-7),18cqw,var(--space-10)) minmax(min-content,1fr) clamp(var(--space-4),5cqw,var(--space-7));
+    gap:2cqw; padding:4.5cqw;
+  }
+  .p5r-card__body{ display:block; align-self:center; min-inline-size:0; }
+  .p5r-card__body > .p5r-ransom{ display:none; }
+  .p5r-card__message{
+    display:block; padding:clamp(var(--space-2),2.5cqw,var(--space-5));
+    border-inline-start:var(--outline-thick-w) solid var(--accent-primary);
+    background:var(--surface-panel-light); color:var(--text-on-light); box-shadow:var(--shadow-hard-sm);
+    font:var(--weight-body) var(--text-body-md)/var(--leading-normal) var(--font-body);
+    text-align:start; white-space:pre-wrap; overflow-wrap:anywhere;
+  }
 }
 
 /* ---------- Echo plate and quad (utilities) ---------- */

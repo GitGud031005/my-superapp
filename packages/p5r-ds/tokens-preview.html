@@ -14,8 +14,8 @@ h2{font:var(--text-heading-md)/1 var(--font-display);text-transform:uppercase;co
 .row{display:flex;flex-wrap:wrap;gap:var(--space-5);align-items:center}
 .menu{display:flex;flex-direction:column;gap:var(--menu-gap);width:320px}
 .item{background:var(--black);color:var(--white);padding:var(--space-3) var(--space-6);font:var(--text-menu)/1 var(--font-display);text-transform:uppercase;clip-path:var(--clip-parallelogram);border:0}
-.item.sel{background:var(--select-strip);color:var(--black);transform:scale(var(--menu-select-scale)) translateX(14px);transform-origin:left center}
-.menu{margin-right:var(--space-7)}
+.item.sel{background:var(--select-strip);color:var(--black);transform:translateX(var(--menu-select-shift)) scale(var(--menu-select-scale));transform-origin:left center}
+.menu{margin-inline-end:var(--space-7)}
 .banner{background:var(--red-600);color:var(--white);padding:var(--space-4) var(--space-7);font:var(--text-heading-lg)/1 var(--font-display);text-transform:uppercase;clip-path:var(--clip-banner)}
 .bubble{background:var(--white);color:var(--black);padding:var(--space-5) var(--space-6) var(--space-7);width:300px;clip-path:var(--clip-bubble);font-weight:var(--weight-body-strong)}
 .date{background:var(--white);color:var(--black);font:var(--text-display-md)/1 var(--font-display);padding:var(--space-3) var(--space-5);border:var(--outline-thick-w) solid var(--black);transform:rotate(var(--tilt-lg));box-shadow:var(--shadow-hard-red)}
@@ -26,6 +26,10 @@ h2{font:var(--text-heading-md)/1 var(--font-display);text-transform:uppercase;co
 .btn span{display:inline-block;transform:skewX(calc(var(--skew-menu) * -1))}
 .btn:hover{background:var(--accent-primary-hover)}
 .type p{margin:0 0 var(--space-2)}
+@media (max-width:320px){
+  .menu{max-inline-size:calc((100% - var(--menu-select-shift)) / var(--menu-select-scale));margin-inline-end:0}
+  .banner{padding-inline:var(--space-5)}
+}
 </style></head><body>
 <h1>Persona 5 Royal tokens: draft</h1>
 

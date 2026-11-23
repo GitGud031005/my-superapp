@@ -1,7 +1,7 @@
 export interface CallingCardProps {
   /** Addressee line, for example "The Distorted King of Procrastination," */
   to: string;
-  /** The message. It wraps in body type and the card grows to fit longer text. */
+  /** The message. Narrow cards wrap it in body type and grow as needed. */
   body: string;
   /** Defaults to "The Phantom Thieves of Hearts" */
   signature?: string;

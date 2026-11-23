@@ -14,8 +14,11 @@ python -m http.server 8000
 
 Then open http://localhost:8000/index.html. Opening the file directly (`file://`) does not work: the browser blocks Babel from loading `_ds_bundle.jsx`.
 
+The Brand demo loads the local tarot and logo images from `assets/`. If an image is missing, that card face or logo uses the CSS fallback.
+
 - [Interaction States](components/controls/interaction-states.card.html) compares button states and includes a Vietnamese form with validation.
 - [Data States](components/feedback/data-states.card.html) shows loading, empty and error compositions with a retry flow.
+- [Scrollbars](guidelines/scrollbars.html) shows the native scrollbar style applied to scrollable areas inside `.p5r-scope`.
 
 ## Scope
 
@@ -120,6 +123,8 @@ Serve the page, then run:
 node p5r-ds/scripts/check-page.mjs http://localhost:8000/index.html
 ```
 
+Add `--show-scrollbars` to check layout with native scrollbars visible.
+
 It loads the page in headless Chrome at 1280, 375 and 320px wide. These count as errors:
 
 - the page scrolls sideways
@@ -143,7 +148,7 @@ It needs Node 22 or newer and Chrome or Edge installed. Set `CHROME_PATH` if the
 | `tokens/` | Colors, fonts, typography, spacing, effects (shapes, shadows, motion) |
 | `components/components.css` | Styles for every component, prefix `p5r-` |
 | `components/{controls,navigation,surfaces,feedback,brand}/` | 16 components, each with `.jsx`, `.d.ts` (props) and `.prompt.md` (usage), plus `*.card.html` demos |
-| `guidelines/` | Demo pages for color roles, type scale, shape language, motion |
+| `guidelines/` | Demo pages for color roles, type scale, shape language, motion, and scrollbars |
 | `index.html` | Showcase of all demos |
 | `assets/` | Logo, 26 tarot cards, 3 button glyphs |
 | `scripts/check-page.mjs` | Page checker |

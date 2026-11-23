@@ -1,0 +1,39 @@
+<!-- @dsCard group="Components" viewport="700x360" name="Scrollbars" subtitle="Native scrolling on pages and inside panels" -->
+<!doctype html>
+<html lang="vi" class="p5r-scope">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thanh cuộn · Persona 5 Royal design system</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="icon" href="data:,">
+<style>
+body{margin:0;background:var(--surface-canvas);color:var(--text-on-dark);font:var(--weight-body) var(--text-body-md)/var(--leading-normal) var(--font-body)}
+main{display:grid;gap:var(--space-4);max-inline-size:36rem;padding:clamp(var(--space-4),6vw,var(--space-6))}
+h1,h2,p,ul{margin:0}
+h1,h2{font:400 var(--text-heading-md)/1.1 var(--font-display);text-transform:uppercase}
+h2{font-size:var(--text-control)}
+.skip{position:absolute;inset-block-start:-100px;padding:var(--space-2);background:var(--surface-panel-light);color:var(--text-on-light);z-index:1}
+.skip:focus{inset-block-start:var(--space-3)}
+.scroll-sample{max-block-size:11rem;overflow:auto;border:2px solid var(--stroke-on-dark);background:var(--surface-panel-dark)}
+.scroll-sample:focus-visible{outline:3px solid var(--focus-ring);outline-offset:4px}
+.scroll-sample ul{padding:0;list-style:none}
+.scroll-sample li{padding:var(--space-3) var(--space-4);border-block-end:1px solid var(--border-subtle-on-dark)}
+.scroll-sample li:last-child{border-block-end:0}
+.scroll-sample strong,.scroll-sample span{display:block}
+.scroll-sample span,#scroll-hint{color:var(--text-muted-on-dark)}
+</style>
+<a class="skip" href="#main">Bỏ qua đến nội dung</a>
+<main id="main" tabindex="-1">
+  <h1>Thanh cuộn</h1>
+  <p id="scroll-hint">Kéo tay cuộn, dùng con lăn hoặc nhấn Tab rồi dùng phím mũi tên để cuộn vùng bên dưới.</p>
+  <h2 id="scroll-label">Quy tắc màu</h2>
+  <div class="scroll-sample" tabindex="0" role="region" aria-labelledby="scroll-label" aria-describedby="scroll-hint">
+    <ul role="list">
+      <li><strong>Đỏ</strong><span>Đánh dấu hành động chính.</span></li>
+      <li><strong>Đen</strong><span>Làm nền cho mảng nội dung tối.</span></li>
+      <li><strong>Trắng</strong><span>Dùng cho chữ trên nền tối và mảng nội dung sáng.</span></li>
+      <li><strong>Xanh cyan</strong><span>Đánh dấu lựa chọn hiện tại.</span></li>
+      <li><strong>Vàng</strong><span>Nhấn mạnh thông báo và trạng thái cần chú ý.</span></li>
+    </ul>
+  </div>
+</main>

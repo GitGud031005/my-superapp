@@ -1,4 +1,4 @@
-// Usage: node scripts/check-page.mjs <url> [more urls] [--out <dir>] [--wait <ms>]
+// Usage: node scripts/check-page.mjs <url> [more urls] [--out <dir>] [--wait <ms>] [--show-scrollbars]
 // Loads each page in headless Chrome at 1280, 375 and 320px wide and reports what breaks.
 // Needs Node 22+ (built-in WebSocket) and Chrome or Edge installed (or CHROME_PATH). No packages.
 // Pages must be served over http: Babel standalone cannot fetch _ds_bundle.jsx from file://.
@@ -7,7 +7,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const args = process.argv.slice(2);
+const showScrollbars = process.argv.includes('--show-scrollbars');
+const args = process.argv.slice(2).filter((arg) => arg !== '--show-scrollbars');
 const option = (name, fallback) => {
   const i = args.indexOf(name);
   if (i < 0) return fallback;
@@ -19,7 +20,7 @@ const outDir = option('--out', join(tmpdir(), 'p5r-check'));
 const settle = Number(option('--wait', 3000));
 const urls = args;
 if (!urls.length) {
-  console.log('Usage: node scripts/check-page.mjs <url> [more urls] [--out <dir>] [--wait <ms>]');
+  console.log('Usage: node scripts/check-page.mjs <url> [more urls] [--out <dir>] [--wait <ms>] [--show-scrollbars]');
   process.exit(2);
 }
 if (urls.some((u) => u.startsWith('file:'))) {
@@ -47,7 +48,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const port = 9300 + Math.floor(Math.random() * 600);
 const profile = mkdtempSync(join(tmpdir(), 'p5r-check-profile-'));
-const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+const browser = spawn(chrome, [
+  '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu',
+  ...(showScrollbars ? [] : ['--hide-scrollbars']),
+  'about:blank',
+], { stdio: 'ignore' });
 for (let i = 0; i < 50; i++) {
   try { if ((await fetch(`http://127.0.0.1:${port}/json/version`)).ok) break; } catch {}
   await sleep(200);

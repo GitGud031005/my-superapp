@@ -27,14 +27,14 @@ function Demo(){
     <div style={{display:'grid',gap:32}}>
       <div className="brand-title"><RansomTitle as="h1" text="Take your heart" skin="logo" fit maxSize={64} seed={seed} /></div>
       <div style={{display:'flex',gap:28,alignItems:'center',flexWrap:'wrap'}}>
-        <TarotCard index={7} name="Tarot card 7" tilt="-4deg" height={240} back={back} onFlip={()=>setBack(!back)} assetBase={null} />
-        <TarotCard index={12} name="Tarot card 12" tilt="3deg" height={240} assetBase={null} />
+        <TarotCard index={7} name="Tarot card 7" tilt="-4deg" height={240} back={back} onFlip={()=>setBack(!back)} />
+        <TarotCard index={12} name="Tarot card 12" tilt="3deg" height={240} />
         <div className="p5r-button-row" style={{flexDirection:'column',alignItems:'stretch'}}>
           <Button size="sm" onClick={()=>setSeed(seed+1)}>Shuffle letters</Button>
           <Button size="sm" variant="dark" onClick={()=>setFlipped(!flipped)}>Flip calling card</Button>
         </div>
       </div>
-      <CallingCard to="The Distorted King of Procrastination," body="You hoard unfinished projects in endless open tabs and call it planning. We will steal your distorted desire." flipped={flipped} onFlip={()=>setFlipped(!flipped)} seed={seed} assetBase={null} />
+      <CallingCard to="The Distorted King of Procrastination," body="You hoard unfinished projects in endless open tabs and call it planning. We will steal your distorted desire." flipped={flipped} onFlip={()=>setFlipped(!flipped)} seed={seed} />
     </div>
   );
 }

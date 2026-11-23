@@ -45,6 +45,7 @@ This folder is a self-contained design system: CSS tokens, 16 React components a
 10. **Layout.** Page layout uses the spacing tokens (`--space-*`) and logical properties (`inset-inline-start`, `padding-inline`), wraps rows with `flex-wrap`, and never scrolls sideways at 320px.
 11. **Scope.** All tokens live on `.p5r-scope`, not `:root`. The UI must render inside an element with that class (`<html class="p5r-scope">` for plain pages, a wrapper `<div className="p5r-scope">` around the module root in React); outside it every `var(--...)` is empty. In `my-superapp` only `modules/phantom-ledger` may import this design system. Never import it from `apps/web` or any other module, and never move tokens back to `:root`.
 12. **Button groups.** Use `.p5r-button-row` for adjacent buttons or keep at least `--space-button-inline` (40px) horizontally and `--space-button-block` (24px) between rows in custom layouts. The gaps account for the skewed faces, echo plates and focus outlines. Let the group wrap on narrow screens. Dialog actions apply the same spacing.
+13. **Scrollbars.** Use native scrolling. The shared CSS styles scrollbars inside `.p5r-scope` with a red thumb and dark track. Give a dedicated scrolling region a label and a keyboard focus stop when its content contains no focusable controls.
 
 ## Components
 

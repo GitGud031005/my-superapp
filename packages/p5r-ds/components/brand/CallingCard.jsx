@@ -23,7 +23,10 @@ export function CallingCard({
               <RansomTitle text="Take your heart" skin="logo" fit maxSize={30} singleLine flipCase={false} jitter={.15} tilt={3} seed={seed + 1} delay={150} duration={250} />
             </span>
             <RansomTitle text={to} fit maxSize={90} jitter={.45} tilt={6} seed={seed + 2} delay={300} duration={450} />
-            <span className="p5r-card__body">{body}</span>
+            <span className="p5r-card__body" aria-hidden="true">
+              <RansomTitle text={body} fit maxSize={64} jitter={.22} tilt={4} seed={seed + 3} delay={650} duration={900} />
+              <span className="p5r-card__message">{body}</span>
+            </span>
             <span className="p5r-card__sig">
               <RansomTitle text={signature} fit maxSize={34} singleLine align="end" jitter={.2} tilt={4} seed={seed + 4} delay={1500} duration={350} />
             </span>
