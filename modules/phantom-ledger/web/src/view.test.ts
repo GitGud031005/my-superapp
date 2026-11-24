@@ -28,6 +28,7 @@ describe('ledgerStats', () => {
   it('sums only what is owed and counts who owes, who is settled and who is ahead', () => {
     expect(ledgerStats([member('A', 30000), member('B', 120000), member('C', -5000), member('D', 0), member('E', 0)])).toEqual({
       totalOwed: 150000,
+      totalPayable: 5000,
       owing: 2,
       settled: 2,
       ahead: 1,

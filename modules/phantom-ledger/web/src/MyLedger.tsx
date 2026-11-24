@@ -1,6 +1,6 @@
 import { Banner, Panel } from '@superapp/p5r-ds';
 import type { Mine } from './api';
-import { History } from './History';
+import { FilteredHistory } from './FilteredHistory';
 import { useT } from './i18nContext';
 import { formatMoney } from './money';
 
@@ -16,7 +16,7 @@ export function MyLedger({ mine }: { mine: Mine }) {
       <Banner as="h2" tone="black">
         {t.friend.history}
       </Banner>
-      {mine.history.length === 0 ? <p>{t.friend.empty}</p> : <History lines={mine.history} />}
+      <FilteredHistory lines={mine.history} empty={t.friend.empty} />
     </div>
   );
 }

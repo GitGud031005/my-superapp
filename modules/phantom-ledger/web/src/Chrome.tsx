@@ -25,7 +25,7 @@ export function Hero() {
       <Star points={4} className="phantom-ledger__hero-star phantom-ledger__hero-star--c" />
       <div className="phantom-ledger__hero-slab">
         <div className="phantom-ledger__title">
-          <RansomTitle as="h1" text="Phantom Ledger" skin="logo" fit maxSize={96} />
+          <RansomTitle as="h1" text="Phantom Ledger" skin="logo" fit maxSize={68} />
         </div>
       </div>
       <Tape className="phantom-ledger__tape phantom-ledger__tape--a" />

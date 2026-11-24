@@ -103,15 +103,17 @@ Where the variable lives: `.env` locally (the backend and the compose `backend` 
 
 **Expenses.** A *personal* expense is one share for one member. A *group* expense has a price per share and can include multiple shares per participant. The admin’s shares count toward the split and are left out of member balances. Enter a non-zero amount such as `56k` or `-56k`. Negative amounts reduce the participants’ balances. When splitting a total, Ledger rounds the magnitude per share up to the next 1,000đ and keeps the original sign. Editing, reversing, or restoring an expense updates every participant’s balance at once. Reversed expenses remain visible in the admin’s expense history.
 
+**Payments.** Money received from a member reduces their balance. Money sent to a member increases it. Both take a positive amount and appear in that member’s history. Existing payments count as money received. Reversing a payment excludes it from balances while retaining its audit record; restoring it applies the original direction again. Reversed payments still prevent member deletion.
+
 **API** (all authenticated, CSRF as for the rest of `/api`):
 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/ledger/me` | `{admin, member: {name, balance, history[]} or null}`, newest line first, each with its running balance |
 | `GET/POST /api/ledger/admin/members`, `PUT/DELETE .../members/{id}`, `GET .../members/{id}/history` | members with balances (delete only when they have no entries) |
-| `GET/POST /api/ledger/admin/expenses`, `PUT/DELETE .../expenses/{id}` | expenses, newest first (`limit`, `offset`) |
+| `GET/POST /api/ledger/admin/expenses`, `PUT/DELETE .../expenses/{id}` | expenses, newest first. Optional list parameters are `limit`, `offset`, `status` (`ALL`, `ACTIVE`, `REVERSED`), `note` (case-insensitive substring) and `date` (`YYYY-MM-DD`). |
 | `POST .../expenses/{id}/reverse`, `POST .../expenses/{id}/restore` | reverse or restore the expense for all participants |
-| `POST /api/ledger/admin/payments`, `PUT/DELETE .../payments/{id}` | payments |
+| `POST /api/ledger/admin/payments`, `POST .../payments/sent`, `PUT/DELETE .../payments/{id}`, `POST .../payments/{id}/reverse`, `POST .../payments/{id}/restore` | Record money received or sent. Direction is preserved on edit and restore. DELETE is a 204 alias for reverse; reverse and restore are idempotent. Editing a reversed payment returns 409. |
 
 ## Containers
 

@@ -1,8 +1,8 @@
-import { Button, Dialog, TextField } from '@superapp/p5r-ds';
+import { Button, TextField } from '@superapp/p5r-ds';
 import { useState, type FormEvent } from 'react';
 import { createMember, deleteMember, updateMember, type Member } from './api';
-import { errorText } from './errors';
-import { FormError } from './FormParts';
+import { errorText, focusInvalidField } from './errors';
+import { ConfirmationDialog, FormError } from './FormParts';
 import { useT } from './i18nContext';
 
 export function MemberForm({
@@ -25,6 +25,7 @@ export function MemberForm({
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<unknown>, done: () => void) {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -37,10 +38,11 @@ export function MemberForm({
     }
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) {
       setNameError(t.member.nameRequired);
+      focusInvalidField(event.currentTarget);
       return;
     }
     setNameError('');
@@ -54,7 +56,8 @@ export function MemberForm({
   return (
     <>
       <form className="phantom-ledger__stack" onSubmit={submit} noValidate>
-        <TextField label={t.member.name} value={name} onChange={(event) => setName(event.target.value)} error={nameError || undefined} maxLength={60} />
+        <TextField label={t.member.name} value={name} onChange={(event) => setName(event.target.value)} error={nameError || undefined}
+          errorPrefix={`${t.fieldErrorLabel}:`} maxLength={60} />
         <TextField
           label={t.member.email}
           type="email"
@@ -64,7 +67,7 @@ export function MemberForm({
           maxLength={254}
         />
         <FormError message={error} />
-        <div className="phantom-ledger__actions">
+        <div className="p5r-button-row phantom-ledger__form-actions">
           <Button type="submit" variant="primary" disabled={busy}>
             {t.member.save}
           </Button>
@@ -78,7 +81,7 @@ export function MemberForm({
           )}
         </div>
       </form>
-      <Dialog
+      <ConfirmationDialog
         open={confirmingDelete}
         closeLabel={t.close}
         title={t.member.deleteTitle}
@@ -93,7 +96,7 @@ export function MemberForm({
         }
       >
         {t.member.deleteNote}
-      </Dialog>
+      </ConfirmationDialog>
     </>
   );
 }

@@ -48,9 +48,15 @@ function Module() {
 
   return (
     <>
+      <a className="phantom-ledger__skip" href="#ledger-content" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById('ledger-content')?.focus();
+      }}>
+        {t.skipToContent}
+      </a>
       <Backdrop />
       <TopBar name={session.status === 'signed-in' ? session.me.name : undefined} onSignOut={() => void handleSignOut()} />
-      <div className="phantom-ledger__page">
+      <div id="ledger-content" tabIndex={-1} className="phantom-ledger__page">
         <Hero />
         {session.status === 'loading' && (
           <p role="status" className="phantom-ledger__status">

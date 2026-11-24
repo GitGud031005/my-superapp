@@ -1,10 +1,12 @@
 package com.superapp.ledger;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,10 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.superapp.ledger.LedgerApi.Expense;
 import com.superapp.ledger.LedgerApi.ExpenseInput;
+import com.superapp.ledger.LedgerApi.ExpenseStatus;
 import com.superapp.ledger.LedgerApi.Member;
 import com.superapp.ledger.LedgerApi.MemberHistory;
 import com.superapp.ledger.LedgerApi.MemberInput;
 import com.superapp.ledger.LedgerApi.Payment;
+import com.superapp.ledger.LedgerApi.PaymentDirection;
 import com.superapp.ledger.LedgerApi.PaymentInput;
 
 @RestController
@@ -63,8 +67,10 @@ class AdminController {
 	}
 
 	@GetMapping("/expenses")
-	List<Expense> expenses(@RequestParam(defaultValue = "100") int limit, @RequestParam(defaultValue = "0") int offset) {
-		return service.expenses(limit, offset);
+	List<Expense> expenses(@RequestParam(defaultValue = "100") int limit, @RequestParam(defaultValue = "0") int offset,
+			@RequestParam(defaultValue = "ALL") ExpenseStatus status, @RequestParam(defaultValue = "") String note,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+		return service.expenses(limit, offset, status, note, date);
 	}
 
 	@PostMapping("/expenses")
@@ -97,7 +103,13 @@ class AdminController {
 	@PostMapping("/payments")
 	@ResponseStatus(HttpStatus.CREATED)
 	Payment createPayment(@Valid @RequestBody PaymentInput input) {
-		return service.createPayment(input);
+		return service.createPayment(input, PaymentDirection.RECEIVED);
+	}
+
+	@PostMapping("/payments/sent")
+	@ResponseStatus(HttpStatus.CREATED)
+	Payment createSentPayment(@Valid @RequestBody PaymentInput input) {
+		return service.createPayment(input, PaymentDirection.SENT);
 	}
 
 	@PutMapping("/payments/{id}")
@@ -105,10 +117,20 @@ class AdminController {
 		return service.updatePayment(id, input);
 	}
 
+	@PostMapping("/payments/{id}/reverse")
+	Payment reversePayment(@PathVariable UUID id) {
+		return service.setPaymentReversed(id, true);
+	}
+
+	@PostMapping("/payments/{id}/restore")
+	Payment restorePayment(@PathVariable UUID id) {
+		return service.setPaymentReversed(id, false);
+	}
+
 	@DeleteMapping("/payments/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void deletePayment(@PathVariable UUID id) {
-		service.deletePayment(id);
+		service.setPaymentReversed(id, true);
 	}
 
 }

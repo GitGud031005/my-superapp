@@ -2,6 +2,7 @@ package com.superapp.ledger;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import com.superapp.ledger.LedgerApi.Expense;
 import com.superapp.ledger.LedgerApi.Member;
 import com.superapp.ledger.LedgerApi.Participant;
 import com.superapp.ledger.LedgerApi.Payment;
+import com.superapp.ledger.LedgerApi.PaymentDirection;
 
 @Repository
 class LedgerRepository {
@@ -29,12 +31,13 @@ class LedgerRepository {
 			SELECT m.id, m.name, m.email,
 				(COALESCE((SELECT sum(e.share_amount * s.shares) FROM ledger.expense_share s
 						JOIN ledger.expense e ON e.id = s.expense_id WHERE s.member_id = m.id AND e.reversed_at IS NULL), 0)
-				- COALESCE((SELECT sum(p.amount) FROM ledger.payment p WHERE p.member_id = m.id), 0))::bigint AS balance
+				+ COALESCE((SELECT sum(CASE WHEN p.direction = 'SENT' THEN p.amount ELSE -p.amount END)
+						FROM ledger.payment p WHERE p.member_id = m.id AND p.reversed_at IS NULL), 0))::bigint AS balance
 			FROM ledger.member m
 			""";
 
 	record Entry(UUID id, LedgerApi.Line.Kind kind, ExpenseType type, LocalDate date, String note, long amount, Long shareAmount,
-			Integer shares, Integer totalShares, OffsetDateTime createdAt) {
+			Integer shares, Integer totalShares, PaymentDirection direction, OffsetDateTime createdAt, OffsetDateTime reversedAt) {
 
 	}
 
@@ -105,12 +108,12 @@ class LedgerRepository {
 				WHERE s.member_id = :member AND e.reversed_at IS NULL
 				""").param("member", memberId).query((rs, row) -> expenseEntry(rs)).list());
 		entries.addAll(jdbc.sql("""
-				SELECT id, occurred_on, note, amount, created_at FROM ledger.payment WHERE member_id = :member
+				SELECT id, occurred_on, note, amount, direction, created_at, reversed_at FROM ledger.payment WHERE member_id = :member
 				""")
 			.param("member", memberId)
 			.query((rs, row) -> new Entry(rs.getObject("id", UUID.class), LedgerApi.Line.Kind.PAYMENT, null,
 					rs.getObject("occurred_on", LocalDate.class), rs.getString("note"), rs.getLong("amount"), null, null, null,
-					rs.getObject("created_at", OffsetDateTime.class)))
+					PaymentDirection.valueOf(rs.getString("direction")), rs.getObject("created_at", OffsetDateTime.class), rs.getObject("reversed_at", OffsetDateTime.class)))
 			.list());
 		return entries;
 	}
@@ -121,7 +124,7 @@ class LedgerRepository {
 		ExpenseType type = ExpenseType.valueOf(rs.getString("type"));
 		return new Entry(rs.getObject("id", UUID.class), LedgerApi.Line.Kind.EXPENSE, type, rs.getObject("occurred_on", LocalDate.class),
 				rs.getString("note"), shareAmount * shares, shareAmount, shares, rs.getInt("total_shares"),
-				rs.getObject("created_at", OffsetDateTime.class));
+				null, rs.getObject("created_at", OffsetDateTime.class), null);
 	}
 
 	UUID insertExpense(ExpenseData data) {
@@ -186,11 +189,19 @@ class LedgerRepository {
 			.update() == 1;
 	}
 
-	List<Expense> expenses(int limit, int offset) {
+	List<Expense> expenses(int limit, int offset, Boolean reversed, String note, LocalDate date) {
 		return withParticipants(jdbc.sql("""
 				SELECT id, type, occurred_on, note, share_amount, owner_shares, reversed_at FROM ledger.expense
+				WHERE (:reversed IS NULL OR (reversed_at IS NOT NULL) = :reversed)
+					AND (:note = '' OR strpos(lower(note), lower(:note)) > 0)
+					AND (:date IS NULL OR occurred_on = :date)
 				ORDER BY occurred_on DESC, created_at DESC, id LIMIT :limit OFFSET :offset
-				""").param("limit", limit).param("offset", offset).query((rs, row) -> expenseRow(rs)).list());
+				""").param("reversed", reversed, Types.BOOLEAN)
+			.param("note", note)
+			.param("date", date, Types.DATE)
+			.param("limit", limit)
+			.param("offset", offset)
+			.query((rs, row) -> expenseRow(rs)).list());
 	}
 
 	Optional<Expense> expense(UUID id) {
@@ -230,23 +241,26 @@ class LedgerRepository {
 		}).toList();
 	}
 
-	Payment insertPayment(UUID memberId, LocalDate date, long amount, String note) {
+	Payment insertPayment(UUID memberId, LocalDate date, long amount, String note, PaymentDirection direction) {
 		return jdbc.sql("""
-				INSERT INTO ledger.payment (member_id, occurred_on, amount, note) VALUES (:member, :date, :amount, :note)
-				RETURNING id, member_id, occurred_on, amount, note
+				INSERT INTO ledger.payment (member_id, occurred_on, amount, note, direction)
+				VALUES (:member, :date, :amount, :note, :direction)
+				RETURNING id, member_id, occurred_on, amount, note, direction, reversed_at
 				""")
 			.param("member", memberId)
 			.param("date", date)
 			.param("amount", amount)
 			.param("note", note)
+			.param("direction", direction.name())
 			.query((rs, row) -> paymentRow(rs))
 			.single();
 	}
 
 	Optional<Payment> updatePayment(UUID id, UUID memberId, LocalDate date, long amount, String note) {
 		return jdbc.sql("""
-				UPDATE ledger.payment SET member_id = :member, occurred_on = :date, amount = :amount, note = :note WHERE id = :id
-				RETURNING id, member_id, occurred_on, amount, note
+				UPDATE ledger.payment SET member_id = :member, occurred_on = :date, amount = :amount, note = :note
+				WHERE id = :id AND reversed_at IS NULL
+				RETURNING id, member_id, occurred_on, amount, note, direction, reversed_at
 				""")
 			.param("id", id)
 			.param("member", memberId)
@@ -257,13 +271,21 @@ class LedgerRepository {
 			.optional();
 	}
 
-	boolean deletePayment(UUID id) {
-		return jdbc.sql("DELETE FROM ledger.payment WHERE id = :id").param("id", id).update() == 1;
+	Optional<Payment> payment(UUID id) {
+		return jdbc.sql("SELECT id, member_id, occurred_on, amount, note, direction, reversed_at FROM ledger.payment WHERE id = :id")
+			.param("id", id).query((rs, row) -> paymentRow(rs)).optional();
+	}
+
+	Optional<Payment> setPaymentReversed(UUID id, boolean reversed) {
+		return jdbc.sql("""
+				UPDATE ledger.payment SET reversed_at = CASE WHEN :reversed THEN COALESCE(reversed_at, clock_timestamp()) ELSE NULL END
+				WHERE id = :id RETURNING id, member_id, occurred_on, amount, note, direction, reversed_at
+				""").param("id", id).param("reversed", reversed).query((rs, row) -> paymentRow(rs)).optional();
 	}
 
 	private static Payment paymentRow(ResultSet rs) throws SQLException {
 		return new Payment(rs.getObject("id", UUID.class), rs.getObject("member_id", UUID.class), rs.getObject("occurred_on", LocalDate.class),
-				rs.getLong("amount"), rs.getString("note"));
+				rs.getLong("amount"), rs.getString("note"), PaymentDirection.valueOf(rs.getString("direction")), rs.getObject("reversed_at", OffsetDateTime.class));
 	}
 
 }

@@ -1,6 +1,6 @@
-import { AwardToast, Button, Dialog, Panel } from '@superapp/p5r-ds';
+import { AwardToast, Button, Dialog, Panel, TextField } from '@superapp/p5r-ds';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { listMembers, type Expense, type Line, type Member, type Mine } from './api';
+import { listMembers, type Expense, type ExpenseFilters, type Line, type Member, type Mine, type PaymentDirection } from './api';
 import { DebtTable, type DebtRow } from './DebtTable';
 import { ExpensesList } from './ExpensesList';
 import { GroupDebtForm } from './GroupDebtForm';
@@ -13,13 +13,13 @@ import { MyLedger } from './MyLedger';
 import { formatMoney } from './money';
 import { PaymentForm } from './PaymentForm';
 import { PersonalDebtForm } from './PersonalDebtForm';
-import { ledgerStats, sortByDebt } from './view';
+import { ledgerStats, searchName, sortByDebt } from './view';
 
 type Modal =
   | { kind: 'group'; expense?: Expense; returnTo?: Modal }
   | { kind: 'personal'; expense?: Expense; returnTo?: Modal }
   | { kind: 'member'; member?: Member; returnTo?: Modal }
-  | { kind: 'payment'; member: Member; payment?: Line; returnTo?: Modal }
+  | { kind: 'payment'; member: Member; direction: PaymentDirection; payment?: Line; returnTo?: Modal }
   | { kind: 'history'; memberId: string }
   | { kind: 'expenses' }
   | { kind: 'mine' };
@@ -33,7 +33,7 @@ function modalKey(modal: Modal | null): string | null {
     case 'member':
       return `member:${modal.member?.id ?? ''}`;
     case 'payment':
-      return `payment:${modal.member.id}:${modal.payment?.id ?? ''}`;
+      return `payment:${modal.member.id}:${modal.direction}:${modal.payment?.id ?? ''}`;
     case 'history':
       return `history:${modal.memberId}`;
     default:
@@ -55,10 +55,14 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
   const { load, stale, reload, refresh } = useLoad(listMembers);
   const [modal, setModalState] = useState<Modal | null>(null);
   const [hideSettled, setHideSettled] = useState(false);
+  const [search, setSearch] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [expenseFilters, setExpenseFilters] = useState<ExpenseFilters>({ status: 'ALL', note: '', date: '' });
   const current = useRef<Modal | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const shownKey = useRef<string | null>(null);
+  const openedBy = useRef<HTMLElement | null>(null);
+  const memberSearch = useRef<HTMLDivElement>(null);
 
   const sorted = useMemo(() => (load.status === 'ready' ? sortByDebt(load.data) : []), [load]);
   const members = load.status === 'ready' ? load.data : [];
@@ -68,7 +72,8 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
     setModalState(next);
   }
 
-  function open(next: Modal) {
+  function open(next: Modal, trigger: HTMLElement) {
+    openedBy.current = trigger;
     setNotice(null);
     setModal(next);
   }
@@ -94,6 +99,18 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
     leave(from);
   }
 
+  useEffect(() => {
+    const element = body.current?.closest('dialog');
+    function returnFocus() {
+      const trigger = openedBy.current;
+      openedBy.current = null;
+      if (trigger?.isConnected) trigger.focus();
+      else document.getElementById('ledger-content')?.focus();
+    }
+    element?.addEventListener('close', returnFocus);
+    return () => element?.removeEventListener('close', returnFocus);
+  }, []);
+
   const key = modalKey(modal);
   useEffect(() => {
     const swapped = shownKey.current !== null && key !== null && key !== shownKey.current;
@@ -107,7 +124,7 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
 
   const dialog = modal && modalContent(modal);
 
-  function modalContent(from: Modal): { title: string; body: ReactNode; closeButton?: boolean } {
+  function modalContent(from: Modal): { title: string; body: ReactNode } {
     switch (from.kind) {
       case 'group':
         return {
@@ -144,23 +161,25 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
             />
           ),
         };
-      case 'payment':
+      case 'payment': {
+        const labels = from.direction === 'SENT' ? t.payment.sent : t.payment;
         return {
-          title: from.payment ? t.payment.editTitle : t.payment.recordTitle,
+          title: from.payment ? labels.editTitle : labels.recordTitle,
           body: (
-            <PaymentForm member={from.member} payment={from.payment} onSaved={(detail) => saved(from, detail)} onCancel={() => leave(from)} />
+            <PaymentForm member={from.member} direction={from.direction} payment={from.payment}
+              onSaved={(detail) => saved(from, detail)} onCancel={() => leave(from)} />
           ),
         };
+      }
       case 'history':
         return {
           title: members.find((member) => member.id === from.memberId)?.name ?? t.history.heading,
-          closeButton: true,
           body: (
             <MemberHistory
               memberId={from.memberId}
               onChanged={refreshBalances}
-              onRecordPayment={(member) => setModal({ kind: 'payment', member, returnTo: from })}
-              onEditPayment={(member, payment) => setModal({ kind: 'payment', member, payment, returnTo: from })}
+              onRecordPayment={(member, direction) => setModal({ kind: 'payment', member, direction, returnTo: from })}
+              onEditPayment={(member, payment) => setModal({ kind: 'payment', member, direction: payment.direction ?? 'RECEIVED', payment, returnTo: from })}
               onEditMember={(member) => setModal({ kind: 'member', member, returnTo: from })}
             />
           ),
@@ -168,16 +187,17 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
       case 'expenses':
         return {
           title: t.expenses.title,
-          closeButton: true,
           body: (
             <ExpensesList
+              filters={expenseFilters}
+              onFilter={setExpenseFilters}
               onChanged={refreshBalances}
               onEdit={(expense) => setModal({ kind: expense.type === 'GROUP' ? 'group' : 'personal', expense, returnTo: from })}
             />
           ),
         };
       case 'mine':
-        return { title: t.friend.myLedger, closeButton: true, body: mine && <MyLedger mine={mine} /> };
+        return { title: t.friend.myLedger, body: mine && <MyLedger mine={mine} /> };
     }
   }
 
@@ -186,56 +206,52 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
       <Loaded load={load} onRetry={reload}>
         {(list) => {
           const stats = ledgerStats(list);
+          const query = searchName(search);
           const rows: DebtRow[] = sorted
             .map((member, index) => ({ member, rank: member.balance > 0 ? index + 1 : null }))
-            .filter(({ member }) => !(hideSettled && member.balance === 0));
+            .filter(({ member }) => !(hideSettled && member.balance === 0))
+            .filter(({ member }) => !query || searchName(member.name).includes(query));
           const largest = Math.max(0, ...list.map((member) => member.balance));
 
           return (
             <>
               <section aria-label={t.stats.label}>
-                <dl className="phantom-ledger__stats" data-count={stats.ahead > 0 ? 4 : 3}>
+                <dl className="phantom-ledger__stats">
                   <Stat label={t.stats.totalOwed} index={0}>
-                    <span className="phantom-ledger__stat-value phantom-ledger__stat-value--money">{formatMoney(stats.totalOwed)}</span>
+                    <strong className="phantom-ledger__stat-value">{formatMoney(stats.totalOwed)}</strong>
+                    <span>{stats.owing} {t.stats.people(stats.owing)}</span>
                   </Stat>
-                  <Stat label={t.stats.owing} index={1}>
-                    <span className="phantom-ledger__stat-value">{stats.owing}</span> {t.stats.people(stats.owing)}
+                  <Stat label={t.stats.totalPayable} index={1}>
+                    <strong className="phantom-ledger__stat-value">{formatMoney(stats.totalPayable)}</strong>
+                    <span>{stats.ahead} {t.stats.people(stats.ahead)}</span>
                   </Stat>
-                  <Stat label={t.stats.settled} index={2}>
-                    <span className="phantom-ledger__stat-value">{stats.settled}</span> {t.stats.people(stats.settled)}
-                  </Stat>
-                  {stats.ahead > 0 && (
-                    <Stat label={t.stats.ahead} index={3}>
-                      <span className="phantom-ledger__stat-value">{stats.ahead}</span> {t.stats.people(stats.ahead)}
-                    </Stat>
-                  )}
                 </dl>
               </section>
 
               <div className="phantom-ledger__menu" role="group" aria-label={t.actions.label}>
                 <div className="phantom-ledger__entries">
                   <div className="phantom-ledger__entry">
-                    <Button variant="primary" className="phantom-ledger__entry-button" onClick={() => open({ kind: 'group' })}>
+                    <Button variant="primary" className="phantom-ledger__entry-button" onClick={(event) => open({ kind: 'group' }, event.currentTarget)}>
                       <span aria-hidden="true" className="phantom-ledger__arrow" />
                       {t.actions.groupDebt}
                     </Button>
                   </div>
                   <div className="phantom-ledger__entry">
-                    <Button variant="light" className="phantom-ledger__entry-button" onClick={() => open({ kind: 'personal' })}>
+                    <Button variant="light" className="phantom-ledger__entry-button" onClick={(event) => open({ kind: 'personal' }, event.currentTarget)}>
                       <span aria-hidden="true" className="phantom-ledger__arrow" />
                       {t.actions.personalDebt}
                     </Button>
                   </div>
                 </div>
-                <div className="phantom-ledger__secondary">
-                  <Button variant="light" size="sm" onClick={() => open({ kind: 'member' })}>
+                <div className="p5r-button-row phantom-ledger__secondary">
+                  <Button variant="light" size="sm" onClick={(event) => open({ kind: 'member' }, event.currentTarget)}>
                     {t.actions.addMember}
                   </Button>
-                  <Button variant="light" size="sm" onClick={() => open({ kind: 'expenses' })}>
+                  <Button variant="light" size="sm" onClick={(event) => open({ kind: 'expenses' }, event.currentTarget)}>
                     {t.expenses.title}
                   </Button>
                   {mine && (
-                    <Button variant="light" size="sm" onClick={() => open({ kind: 'mine' })}>
+                    <Button variant="light" size="sm" onClick={(event) => open({ kind: 'mine' }, event.currentTarget)}>
                       {t.friend.myLedger}
                     </Button>
                   )}
@@ -265,26 +281,38 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
                 </Panel>
               ) : (
                 <>
-                  <label className="phantom-ledger__check">
-                    <input type="checkbox" checked={hideSettled} onChange={(event) => setHideSettled(event.target.checked)} />
-                    {t.table.hideSettled}
-                  </label>
+                  <div ref={memberSearch} className="phantom-ledger__member-search">
+                    <TextField label={t.memberSearch} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+                    {search && <Button variant="light" size="sm" onClick={() => { setSearch(''); memberSearch.current?.querySelector('input')?.focus(); }}>{t.table.clearSearch}</Button>}
+                  </div>
+                  <div className="phantom-ledger__board-tools">
+                    <label className="phantom-ledger__check">
+                      <input type="checkbox" checked={hideSettled} onChange={(event) => setHideSettled(event.target.checked)} />
+                      {t.table.hideSettled}
+                    </label>
+                    <p className="phantom-ledger__settled">{t.stats.settled} <strong>{stats.settled} {t.stats.people(stats.settled)}</strong></p>
+                  </div>
                   {rows.length === 0 ? (
-                    <p>{t.table.allHidden}</p>
+                    <p role="status">{query ? t.noMatchingMembers : t.table.allHidden}</p>
                   ) : (
                     <DebtTable
                       rows={rows}
                       largest={largest}
-                      renderActions={(member) => (
-                        <>
-                          <Button variant="light" size="sm" aria-label={t.table.historyOf(member.name)} onClick={() => open({ kind: 'history', memberId: member.id })}>
-                            {t.table.history}
-                          </Button>
-                          <Button variant="light" size="sm" aria-label={t.table.recordPaymentFor(member.name)} onClick={() => open({ kind: 'payment', member })}>
-                            {t.table.recordPayment}
-                          </Button>
-                        </>
-                      )}
+                      renderActions={(member) => {
+                        const sending = member.balance < 0;
+                        return (
+                          <>
+                            <Button variant="light" size="sm" aria-label={t.table.historyOf(member.name)} onClick={(event) => open({ kind: 'history', memberId: member.id }, event.currentTarget)}>
+                              {t.table.history}
+                            </Button>
+                            <Button variant="light" size="sm"
+                              aria-label={(sending ? t.table.recordSentFor : t.table.recordPaymentFor)(member.name)}
+                              onClick={(event) => open({ kind: 'payment', member, direction: sending ? 'SENT' : 'RECEIVED' }, event.currentTarget)}>
+                              {sending ? t.table.recordSent : t.table.recordPayment}
+                            </Button>
+                          </>
+                        );
+                      }}
                     />
                   )}
                 </>
@@ -294,7 +322,7 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
         }}
       </Loaded>
 
-      <Dialog open={modal !== null} title={dialog?.title ?? ''} onClose={close} closeLabel={t.close} actions={dialog?.closeButton && <Button onClick={close}>{t.close}</Button>}>
+      <Dialog open={modal !== null} title={dialog?.title ?? ''} onClose={close} closeLabel={t.close}>
         <div ref={body}>{dialog?.body}</div>
       </Dialog>
     </div>

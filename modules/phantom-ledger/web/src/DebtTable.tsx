@@ -53,7 +53,7 @@ export function DebtTable({
           <th scope="col" role="columnheader">
             {t.table.share}
           </th>
-          <th scope="col" role="columnheader">
+          <th scope="col" role="columnheader" className="phantom-ledger__col-gmail">
             {t.table.gmail}
           </th>
           <th scope="col" role="columnheader">
@@ -86,9 +86,12 @@ export function DebtTable({
               </td>
               <td role="cell" data-label={t.table.share} className="phantom-ledger__col-bar">
                 {owing ? (
-                  <div className="phantom-ledger__bar" aria-hidden="true">
-                    <StatBar label={member.name} value={member.balance} max={largest} kind="hp" />
-                  </div>
+                  <>
+                    <div className="phantom-ledger__bar" aria-hidden="true">
+                      <StatBar label={member.name} value={member.balance} max={largest} kind="hp" />
+                    </div>
+                    <span className="phantom-ledger__mobile-status"><Tag tone="white">{t.table.owes}</Tag></span>
+                  </>
                 ) : (
                   <Tag tone={member.balance < 0 ? 'yellow' : 'white'}>{member.balance < 0 ? t.table.ahead : t.table.settled}</Tag>
                 )}

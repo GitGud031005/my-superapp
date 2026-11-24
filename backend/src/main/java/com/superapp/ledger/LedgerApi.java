@@ -44,6 +44,14 @@ final class LedgerApi {
 
 	}
 
+	enum PaymentDirection {
+		RECEIVED, SENT;
+
+		long balanceChange(long amount) {
+			return this == SENT ? amount : -amount;
+		}
+	}
+
 	record Member(UUID id, String name, String email, long balance) {
 
 	}
@@ -51,14 +59,14 @@ final class LedgerApi {
 	/** One line of a member's history; {@code id} is only filled for the admin. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	record Line(UUID id, Kind kind, ExpenseType type, LocalDate date, String note, long amount, Long shareAmount, Integer shares,
-			Integer totalShares, long balance) {
+			Integer totalShares, PaymentDirection direction, OffsetDateTime reversedAt, long balance) {
 
 		enum Kind {
 			EXPENSE, PAYMENT
 		}
 
 		Line withoutId() {
-			return new Line(null, kind, type, date, note, amount, shareAmount, shares, totalShares, balance);
+			return new Line(null, kind, type, date, note, amount, shareAmount, shares, totalShares, direction, reversedAt, balance);
 		}
 
 	}
@@ -79,12 +87,16 @@ final class LedgerApi {
 
 	}
 
+	enum ExpenseStatus {
+		ALL, ACTIVE, REVERSED
+	}
+
 	record Expense(UUID id, ExpenseType type, LocalDate date, String note, long shareAmount, int ownerShares, int totalShares, long total,
 			List<Participant> participants, @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime reversedAt) {
 
 	}
 
-	record Payment(UUID id, UUID memberId, LocalDate date, long amount, String note) {
+	record Payment(UUID id, UUID memberId, LocalDate date, long amount, String note, PaymentDirection direction, @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime reversedAt) {
 
 	}
 

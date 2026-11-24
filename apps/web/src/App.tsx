@@ -16,7 +16,7 @@ export function App() {
           </Link>
         </header>
       )}
-      <main>
+      <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route

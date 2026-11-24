@@ -1,6 +1,7 @@
 package com.superapp.ledger;
 
 import java.text.Normalizer;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.superapp.identity.CurrentUser;
 import com.superapp.ledger.LedgerApi.Expense;
 import com.superapp.ledger.LedgerApi.ExpenseInput;
+import com.superapp.ledger.LedgerApi.ExpenseStatus;
 import com.superapp.ledger.LedgerApi.Line;
 import com.superapp.ledger.LedgerApi.Member;
 import com.superapp.ledger.LedgerApi.MemberHistory;
@@ -28,6 +30,7 @@ import com.superapp.ledger.LedgerApi.Mine;
 import com.superapp.ledger.LedgerApi.MyLedger;
 import com.superapp.ledger.LedgerApi.ParticipantInput;
 import com.superapp.ledger.LedgerApi.Payment;
+import com.superapp.ledger.LedgerApi.PaymentDirection;
 import com.superapp.ledger.LedgerApi.PaymentInput;
 import com.superapp.ledger.LedgerRepository.Entry;
 import com.superapp.ledger.LedgerRepository.ExpenseData;
@@ -58,7 +61,7 @@ class LedgerService {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	MyLedger myLedger(CurrentUser user) {
 		Mine mine = user.emailVerified() ? repository.memberByEmail(user.email())
-			.map((member) -> new Mine(member.name(), member.balance(), lines(member.id()).stream().map(Line::withoutId).toList()))
+			.map((member) -> new Mine(member.name(), member.balance(), lines(member.id(), false).stream().map(Line::withoutId).toList()))
 			.orElse(null) : null;
 		return new MyLedger(access.isAdmin(user), mine);
 	}
@@ -91,7 +94,7 @@ class LedgerService {
 
 	void deleteMember(UUID id) {
 		if (repository.memberHasEntries(id)) {
-			throw new LedgerException(HttpStatus.CONFLICT, "This member has expenses or payments. Delete those first.");
+			throw new LedgerException(HttpStatus.CONFLICT, "Only members with no expenses or payments can be deleted.");
 		}
 		if (!repository.deleteMember(id)) {
 			throw notFound("member");
@@ -101,12 +104,13 @@ class LedgerService {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	MemberHistory history(UUID memberId) {
 		Member member = repository.member(memberId).orElseThrow(() -> notFound("member"));
-		return new MemberHistory(member, lines(memberId));
+		return new MemberHistory(member, lines(memberId, true));
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-	List<Expense> expenses(int limit, int offset) {
-		return repository.expenses(Math.clamp(limit, 1, 200), Math.max(offset, 0));
+	List<Expense> expenses(int limit, int offset, ExpenseStatus status, String note, LocalDate date) {
+		Boolean reversed = status == ExpenseStatus.ALL ? null : status == ExpenseStatus.REVERSED;
+		return repository.expenses(Math.clamp(limit, 1, 200), Math.max(offset, 0), reversed, note.strip(), date);
 	}
 
 	Expense createExpense(ExpenseInput input) {
@@ -133,32 +137,34 @@ class LedgerService {
 		return repository.expense(id).orElseThrow();
 	}
 
-	Payment createPayment(PaymentInput input) {
+	Payment createPayment(PaymentInput input, PaymentDirection direction) {
 		requireMember(input.memberId());
-		return repository.insertPayment(input.memberId(), input.date(), input.amount(), paymentNote(input.note()));
+		return repository.insertPayment(input.memberId(), input.date(), input.amount(), paymentNote(input.note()), direction);
 	}
 
 	Payment updatePayment(UUID id, PaymentInput input) {
 		requireMember(input.memberId());
 		return repository.updatePayment(id, input.memberId(), input.date(), input.amount(), paymentNote(input.note()))
-			.orElseThrow(() -> notFound("payment"));
+			.orElseThrow(() -> repository.payment(id).isPresent()
+				? new LedgerException(HttpStatus.CONFLICT, "This payment has been reversed.") : notFound("payment"));
 	}
 
-	void deletePayment(UUID id) {
-		if (!repository.deletePayment(id)) {
-			throw notFound("payment");
-		}
+	Payment setPaymentReversed(UUID id, boolean reversed) {
+		return repository.setPaymentReversed(id, reversed).orElseThrow(() -> notFound("payment"));
 	}
 
-	private List<Line> lines(UUID memberId) {
+	private List<Line> lines(UUID memberId, boolean includeReversed) {
 		List<Entry> entries = new ArrayList<>(repository.entries(memberId));
+		if (!includeReversed) entries.removeIf((entry) -> entry.reversedAt() != null);
 		entries.sort(Comparator.comparing(Entry::date).thenComparing(Entry::createdAt).thenComparing(Entry::id));
 		List<Line> lines = new ArrayList<>(entries.size());
 		long balance = 0;
 		for (Entry entry : entries) {
-			balance += entry.kind() == Line.Kind.PAYMENT ? -entry.amount() : entry.amount();
+			if (entry.reversedAt() == null) {
+				balance += entry.direction() == null ? entry.amount() : entry.direction().balanceChange(entry.amount());
+			}
 			lines.add(new Line(entry.id(), entry.kind(), entry.type(), entry.date(), entry.note(), entry.amount(), entry.shareAmount(),
-					entry.shares(), entry.totalShares(), balance));
+					entry.shares(), entry.totalShares(), entry.direction(), entry.reversedAt(), balance));
 		}
 		Collections.reverse(lines);
 		return lines;

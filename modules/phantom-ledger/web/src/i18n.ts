@@ -8,6 +8,7 @@ export const LANG_NAMES: Record<Lang, string> = { vi: 'Tiếng Việt', en: 'Eng
 
 export const en = {
   language: 'Language',
+  skipToContent: 'Skip to ledger content',
   backToSuperapp: '← Superapp',
   loading: 'Loading…',
   couldntLoad: "Couldn't load",
@@ -28,6 +29,9 @@ export const en = {
   note: 'Note',
   saved: 'Saved',
   refreshFailed: "Couldn't refresh the balances. What you see may be out of date.",
+  memberSearch: 'Find a member',
+  noMatchingMembers: 'No members match your search.',
+  balancePreview: { before: 'Before', change: 'Change', after: 'Estimated balance' },
 
   session: {
     checking: 'Checking your session…',
@@ -54,10 +58,9 @@ export const en = {
 
   stats: {
     label: 'Totals',
-    totalOwed: 'Total owed',
-    owing: 'Still owe',
+    totalOwed: 'Owed to you',
+    totalPayable: 'You owe',
     settled: 'Settled',
-    ahead: 'People you owe',
     people: (count: number): string => (count === 1 ? 'person' : 'people'),
   },
 
@@ -81,11 +84,15 @@ export const en = {
     gmailNotLinked: 'Not linked',
     history: 'History',
     historyOf: (name: string) => `History of ${name}`,
-    recordPayment: 'Record payment',
-    recordPaymentFor: (name: string) => `Record payment for ${name}`,
+    recordPayment: 'Record money received',
+    recordPaymentFor: (name: string) => `Record money received from ${name}`,
+    recordSent: 'Record money sent',
+    recordSentFor: (name: string) => `Record money sent to ${name}`,
     settled: 'Settled',
+    owes: 'Owes you',
     ahead: 'You owe',
     hideSettled: 'Hide settled',
+    clearSearch: 'Clear search',
     noMembers: 'No members yet',
     noMembersText: 'Add the first member to start the ledger.',
     allHidden: 'Everyone shown here is settled. Untick “Hide settled” to see them.',
@@ -108,6 +115,7 @@ export const en = {
 
   history: {
     payment: 'Payment',
+    sentPayment: 'Paid by the ledger owner',
     personal: 'Personal',
     ownerDebt: 'Owed by the ledger owner',
     shareOf: (shares: number, total: number) => `×${shares} ${shares === 1 ? 'share' : 'shares'} of ${total}`,
@@ -119,19 +127,37 @@ export const en = {
     ahead: 'You owe them',
     settled: 'All settled',
     editMember: 'Edit member',
-    deletePaymentTitle: 'Delete this payment?',
-    deletePayment: 'Delete payment',
-    keepPayment: 'Keep payment',
-    deletePaymentText: (amount: string, date: string, name: string) =>
-      `${amount} paid on ${date} will be removed and ${name}'s balance goes up by that amount.`,
+    reversed: 'Reversed',
+    reversePayment: 'Reverse payment',
+    restorePayment: 'Restore payment',
+    reverseTitle: 'Reverse this payment?',
+    restoreTitle: 'Restore this payment?',
+    paymentReversed: 'Payment reversed',
+    paymentRestored: 'Payment restored',
+    paymentImpact: (amount: string, date: string, name: string, change: string) =>
+      `The payment of ${amount} on ${date} will change ${name}'s balance by ${change}.`,
+  },
+
+  historyFilters: {
+    label: 'Filter history', type: 'Transaction type', all: 'All', expenses: 'Expenses', sent: 'Money sent', received: 'Money received',
+    from: 'From date', to: 'To date', invalidRange: 'The start date must not be after the end date.',
+    clear: 'Clear filters', noResults: 'No transactions match these filters.',
   },
 
   payment: {
-    recordTitle: 'Record payment',
-    editTitle: 'Edit payment',
+    recordTitle: 'Record money received',
+    editTitle: 'Edit money received',
+    direction: (name: string) => `Money received from ${name} reduces their balance.`,
     amount: 'Amount',
     defaultNote: 'Paid',
     save: 'Save payment',
+    sent: {
+      recordTitle: 'Record money sent',
+      editTitle: 'Edit money sent',
+      direction: (name: string) => `Money you sent to ${name} increases their balance.`,
+      defaultNote: 'Paid out',
+      save: 'Save money sent',
+    },
   },
 
   personal: {
@@ -183,6 +209,16 @@ export const en = {
     title: 'Expense history',
     newestFirst: 'Newest first',
     empty: 'No expenses have been recorded yet.',
+    noResults: 'No expenses match these filters.',
+    filters: 'Filter expenses',
+    status: { ALL: 'All', ACTIVE: 'Active', REVERSED: 'Reversed' },
+    byNote: 'Search notes',
+    onDate: 'Expense date',
+    search: 'Search',
+    clear: 'Clear search',
+    affected: (count: number) => `${count} ${count === 1 ? 'participant' : 'participants'} affected`,
+    reversedNotice: 'Expense reversed',
+    restoredNotice: 'Expense restored',
     group: 'Group',
     personal: 'Personal',
     you: 'you',
@@ -215,6 +251,7 @@ export type Strings = typeof en;
 
 export const vi: Strings = {
   language: 'Ngôn ngữ',
+  skipToContent: 'Đến nội dung sổ nợ',
   backToSuperapp: '← Superapp',
   loading: 'Đang tải…',
   couldntLoad: 'Không tải được',
@@ -235,6 +272,9 @@ export const vi: Strings = {
   note: 'Ghi chú',
   saved: 'Đã lưu',
   refreshFailed: 'Không làm mới được số dư. Dữ liệu đang hiển thị có thể đã cũ.',
+  memberSearch: 'Tìm thành viên',
+  noMatchingMembers: 'Không tìm thấy thành viên phù hợp.',
+  balancePreview: { before: 'Hiện tại', change: 'Thay đổi', after: 'Dự kiến' },
 
   session: {
     checking: 'Đang kiểm tra phiên đăng nhập…',
@@ -261,10 +301,9 @@ export const vi: Strings = {
 
   stats: {
     label: 'Tổng quan',
-    totalOwed: 'Tổng đang nợ',
-    owing: 'Còn nợ',
+    totalOwed: 'Họ nợ bạn',
+    totalPayable: 'Bạn nợ',
     settled: 'Đã xong',
-    ahead: 'Bạn đang nợ',
     people: () => 'người',
   },
 
@@ -288,11 +327,15 @@ export const vi: Strings = {
     gmailNotLinked: 'Chưa liên kết',
     history: 'Lịch sử',
     historyOf: (name) => `Lịch sử của ${name}`,
-    recordPayment: 'Ghi thanh toán',
-    recordPaymentFor: (name) => `Ghi thanh toán cho ${name}`,
+    recordPayment: 'Ghi tiền đã nhận',
+    recordPaymentFor: (name) => `Ghi tiền đã nhận từ ${name}`,
+    recordSent: 'Ghi tiền đã trả',
+    recordSentFor: (name) => `Ghi tiền đã trả cho ${name}`,
     settled: 'Đã xong',
+    owes: 'Nợ bạn',
     ahead: 'Bạn nợ',
     hideSettled: 'Ẩn người đã xong',
+    clearSearch: 'Xóa tìm kiếm',
     noMembers: 'Chưa có thành viên',
     noMembersText: 'Thêm thành viên đầu tiên để bắt đầu sổ nợ.',
     allHidden: 'Mọi người đang hiển thị đều đã xong. Bỏ chọn “Ẩn người đã xong” để xem lại.',
@@ -315,6 +358,7 @@ export const vi: Strings = {
 
   history: {
     payment: 'Thanh toán',
+    sentPayment: 'Chủ sổ đã trả',
     personal: 'Cá nhân',
     ownerDebt: 'Chủ sổ phải trả',
     shareOf: (shares, total) => `×${shares} phần trên ${total}`,
@@ -326,18 +370,37 @@ export const vi: Strings = {
     ahead: 'Bạn nợ người này',
     settled: 'Đã thanh toán đủ',
     editMember: 'Sửa thành viên',
-    deletePaymentTitle: 'Xóa khoản thanh toán này?',
-    deletePayment: 'Xóa thanh toán',
-    keepPayment: 'Giữ thanh toán',
-    deletePaymentText: (amount, date, name) => `Khoản ${amount} trả ngày ${date} sẽ bị xóa và số dư của ${name} tăng thêm đúng số đó.`,
+    reversed: 'Đã hoàn tác',
+    reversePayment: 'Hoàn tác thanh toán',
+    restorePayment: 'Khôi phục thanh toán',
+    reverseTitle: 'Hoàn tác khoản thanh toán này?',
+    restoreTitle: 'Khôi phục khoản thanh toán này?',
+    paymentReversed: 'Đã hoàn tác thanh toán',
+    paymentRestored: 'Đã khôi phục thanh toán',
+    paymentImpact: (amount, date, name, change) =>
+      `Khoản thanh toán ${amount} ngày ${date} sẽ thay đổi số dư của ${name} ${change}.`,
+  },
+
+  historyFilters: {
+    label: 'Lọc lịch sử', type: 'Loại giao dịch', all: 'Tất cả', expenses: 'Khoản chi', sent: 'Tiền đã trả', received: 'Tiền đã nhận',
+    from: 'Từ ngày', to: 'Đến ngày', invalidRange: 'Ngày bắt đầu không được sau ngày kết thúc.',
+    clear: 'Xóa bộ lọc', noResults: 'Không có giao dịch nào khớp bộ lọc.',
   },
 
   payment: {
-    recordTitle: 'Ghi thanh toán',
-    editTitle: 'Sửa thanh toán',
+    recordTitle: 'Ghi tiền đã nhận',
+    editTitle: 'Sửa tiền đã nhận',
+    direction: (name) => `Tiền nhận từ ${name} được trừ vào số dư của người này.`,
     amount: 'Số tiền',
     defaultNote: 'Đã trả',
     save: 'Lưu thanh toán',
+    sent: {
+      recordTitle: 'Ghi tiền đã trả',
+      editTitle: 'Sửa tiền đã trả',
+      direction: (name) => `Tiền bạn trả cho ${name} được cộng vào số dư của người này.`,
+      defaultNote: 'Đã chi',
+      save: 'Lưu tiền đã trả',
+    },
   },
 
   personal: {
@@ -387,6 +450,16 @@ export const vi: Strings = {
     title: 'Lịch sử khoản chi',
     newestFirst: 'Mới nhất xếp trước',
     empty: 'Chưa có khoản chi nào được ghi.',
+    noResults: 'Không có khoản chi nào khớp bộ lọc.',
+    filters: 'Lọc khoản chi',
+    status: { ALL: 'Tất cả', ACTIVE: 'Đang tính', REVERSED: 'Đã hoàn tác' },
+    byNote: 'Tìm theo ghi chú',
+    onDate: 'Ngày ghi khoản chi',
+    search: 'Tìm',
+    clear: 'Xóa tìm kiếm',
+    affected: (count) => `${count} người bị ảnh hưởng`,
+    reversedNotice: 'Đã hoàn tác khoản chi',
+    restoredNotice: 'Đã khôi phục khoản chi',
     group: 'Nhóm',
     personal: 'Cá nhân',
     you: 'bạn',

@@ -1,10 +1,11 @@
 import { Button, Tabs, TextField } from '@superapp/p5r-ds';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { createExpense, updateExpense, type Expense, type ExpenseInput, type Member } from './api';
-import { errorText } from './errors';
-import { FormError, MemberPicker, Stepper } from './FormParts';
+import { errorText, focusInvalidField } from './errors';
+import { BalanceChanges, FormError, MemberPicker, Stepper } from './FormParts';
 import { useT } from './i18nContext';
 import { formatMoney, parseAmount, splitPreview, todayIso, type Pricing } from './money';
+import { expenseBalanceChanges } from './view';
 
 type Errors = { note?: string; participants?: string; amount?: string; server?: string };
 
@@ -20,6 +21,7 @@ export function GroupDebtForm({
   onCancel: () => void;
 }) {
   const t = useT();
+  const pricingPanel = useId();
   const [date, setDate] = useState(expense?.date ?? todayIso());
   const [note, setNote] = useState(expense?.note ?? '');
   const [shares, setShares] = useState<Record<string, number>>(() =>
@@ -30,6 +32,10 @@ export function GroupDebtForm({
   const [amountText, setAmountText] = useState(expense ? String(expense.shareAmount) : '');
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
+  const prices = [
+    { id: 'share', label: t.group.perShare, panelId: `${pricingPanel}-share` },
+    { id: 'total', label: t.group.total, panelId: `${pricingPanel}-total` },
+  ];
 
   const picked = members.filter((member) => shares[member.id]);
   const amount = parseAmount(amountText);
@@ -46,14 +52,18 @@ export function GroupDebtForm({
     );
   }
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const next: Errors = {};
     if (!note.trim()) next.note = t.noteRequired;
     if (picked.length === 0) next.participants = `${t.fieldErrorLabel}: ${t.group.whoRequired}`;
     if (amount === null || amount === 0) next.amount = t.debtAmountInvalid;
     setErrors(next);
-    if (Object.keys(next).length > 0 || amount === null) return;
+    if (Object.keys(next).length > 0 || amount === null) {
+      focusInvalidField(event.currentTarget);
+      return;
+    }
 
     const input: ExpenseInput = {
       type: 'GROUP',
@@ -82,6 +92,7 @@ export function GroupDebtForm({
         value={note}
         onChange={(event) => setNote(event.target.value)}
         error={errors.note}
+        errorPrefix={`${t.fieldErrorLabel}:`}
         maxLength={200}
       />
 
@@ -122,21 +133,25 @@ export function GroupDebtForm({
 
       <Tabs
         label={t.group.pricing}
-        items={[
-          { id: 'share', label: t.group.perShare },
-          { id: 'total', label: t.group.total },
-        ]}
+        items={prices}
         value={pricing}
         onChange={(next) => setPricing(next as Pricing)}
       />
-      <TextField
-        label={pricing === 'total' ? t.group.total : t.group.perShare}
-        hint={t.debtAmountHint}
-        value={amountText}
-        onChange={(event) => setAmountText(event.target.value)}
-        error={errors.amount}
-        autoComplete="off"
-      />
+      {prices.map(({ id, label, panelId }) => (
+        <section key={id} id={panelId} role="tabpanel" aria-labelledby={`${panelId}-tab`} hidden={pricing !== id}>
+          {pricing === id && (
+            <TextField
+              label={label}
+              hint={t.debtAmountHint}
+              value={amountText}
+              onChange={(event) => setAmountText(event.target.value)}
+              error={errors.amount}
+              errorPrefix={`${t.fieldErrorLabel}:`}
+              autoComplete="off"
+            />
+          )}
+        </section>
+      ))}
 
       {preview && amount !== null && (
         <section className="phantom-ledger__preview" aria-label={t.group.preview} aria-live="polite">
@@ -149,30 +164,14 @@ export function GroupDebtForm({
               {preview.over > 0 ? (amount < 0 ? t.group.creditDifference : t.group.over)(formatMoney(preview.over)) : t.group.exact}
             </p>
           )}
-          <ul className="phantom-ledger__split">
-            {preview.perPerson.map((person) => (
-              <li key={person.id}>
-                <span>
-                  {members.find((member) => member.id === person.id)?.name} {t.group.personLine(person.shares)}
-                </span>
-                <span>{formatMoney(person.amount)}</span>
-              </li>
-            ))}
-            {ownerShares > 0 && (
-              <li>
-                <span>
-                  {t.group.ownerLine(ownerShares)} ({t.group.noDebt})
-                </span>
-                <span>{formatMoney(preview.sharePrice * ownerShares)}</span>
-              </li>
-            )}
-          </ul>
+          <BalanceChanges changes={expenseBalanceChanges(members, preview.perPerson, expense)} shares={shares} />
+          {ownerShares > 0 && <p>{t.group.ownerLine(ownerShares)} ({t.group.noDebt})</p>}
           <p className="phantom-ledger__preview-total">{t.group.totalLine(formatMoney(preview.total))}</p>
         </section>
       )}
 
       <FormError message={errors.server} />
-      <div className="phantom-ledger__actions">
+      <div className="p5r-button-row phantom-ledger__form-actions">
         <Button type="submit" variant="primary" disabled={busy}>
           {expense ? t.group.saveChanges : t.group.save}
         </Button>

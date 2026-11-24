@@ -1,6 +1,14 @@
 import { csrfToken } from './auth';
 
 export type ExpenseType = 'PERSONAL' | 'GROUP';
+export type PaymentDirection = 'RECEIVED' | 'SENT';
+export type ExpenseStatus = 'ALL' | 'ACTIVE' | 'REVERSED';
+
+export interface ExpenseFilters {
+  status: ExpenseStatus;
+  note: string;
+  date: string;
+}
 
 export interface Line {
   id?: string;
@@ -12,6 +20,8 @@ export interface Line {
   shareAmount?: number;
   shares?: number;
   totalShares?: number;
+  direction?: PaymentDirection;
+  reversedAt?: string;
   balance: number;
 }
 
@@ -73,6 +83,8 @@ export interface Payment {
   date: string;
   amount: number;
   note: string;
+  direction: PaymentDirection;
+  reversedAt?: string;
 }
 
 export interface PaymentInput {
@@ -116,11 +128,22 @@ export const updateMember = (id: string, input: { name: string; email: string })
   request<Member>('PUT', `${ADMIN}/members/${id}`, null, input);
 export const deleteMember = (id: string) => request<void>('DELETE', `${ADMIN}/members/${id}`);
 export const getMemberHistory = (id: string) => request<MemberHistory>('GET', `${ADMIN}/members/${id}/history`);
-export const listExpenses = (limit: number, offset: number) => request<Expense[]>('GET', `${ADMIN}/expenses?limit=${limit}&offset=${offset}`);
+export function listExpenses(limit: number, offset: number, filters: ExpenseFilters) {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (filters.status !== 'ALL') query.set('status', filters.status);
+  if (filters.note) query.set('note', filters.note);
+  if (filters.date) query.set('date', filters.date);
+  return request<Expense[]>('GET', `${ADMIN}/expenses?${query}`);
+}
 export const createExpense = (input: ExpenseInput) => request<Expense>('POST', `${ADMIN}/expenses`, null, input);
 export const updateExpense = (id: string, input: ExpenseInput) => request<Expense>('PUT', `${ADMIN}/expenses/${id}`, null, input);
 export const reverseExpense = (id: string) => request<Expense>('POST', `${ADMIN}/expenses/${id}/reverse`);
 export const restoreExpense = (id: string) => request<Expense>('POST', `${ADMIN}/expenses/${id}/restore`);
-export const createPayment = (input: PaymentInput) => request<Payment>('POST', `${ADMIN}/payments`, null, input);
+export function createPayment(input: PaymentInput, direction: PaymentDirection) {
+  const path = direction === 'SENT' ? `${ADMIN}/payments/sent` : `${ADMIN}/payments`;
+  return request<Payment>('POST', path, null, input);
+}
 export const updatePayment = (id: string, input: PaymentInput) => request<Payment>('PUT', `${ADMIN}/payments/${id}`, null, input);
-export const deletePayment = (id: string) => request<void>('DELETE', `${ADMIN}/payments/${id}`);
+
+export const reversePayment = (id: string) => request<Payment>('POST', `${ADMIN}/payments/${id}/reverse`);
+export const restorePayment = (id: string) => request<Payment>('POST', `${ADMIN}/payments/${id}/restore`);

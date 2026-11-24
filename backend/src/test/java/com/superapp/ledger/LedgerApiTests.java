@@ -53,11 +53,13 @@ class LedgerApiTests extends LedgerTestSupport {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "GET /api/ledger/admin/members", "POST /api/ledger/admin/members", "GET /api/ledger/admin/expenses",
-			"POST /api/ledger/admin/expenses", "POST /api/ledger/admin/payments",
+			"POST /api/ledger/admin/expenses", "POST /api/ledger/admin/payments", "POST /api/ledger/admin/payments/sent",
 			"GET /api/ledger/admin/members/00000000-0000-0000-0000-000000000001/history",
 			"PUT /api/ledger/admin/expenses/00000000-0000-0000-0000-000000000001",
 			"POST /api/ledger/admin/expenses/00000000-0000-0000-0000-000000000001/reverse",
 			"POST /api/ledger/admin/expenses/00000000-0000-0000-0000-000000000001/restore",
+			"POST /api/ledger/admin/payments/00000000-0000-0000-0000-000000000001/reverse",
+			"POST /api/ledger/admin/payments/00000000-0000-0000-0000-000000000001/restore",
 			"DELETE /api/ledger/admin/payments/00000000-0000-0000-0000-000000000001", "GET /api/ledger/admin/anything-else" })
 	void nonAdminsGet403OnEveryAdminEndpoint(String endpoint) throws Exception {
 		createMember("Anna", ANNA);
@@ -274,7 +276,66 @@ class LedgerApiTests extends LedgerTestSupport {
 
 		send(admin(), "DELETE", "/api/ledger/admin/payments/" + payment, null).andExpect(status().isNoContent());
 		assertThat(balanceOf(anna)).isEqualTo(20000);
-		send(admin(), "DELETE", "/api/ledger/admin/payments/" + payment, null).andExpect(status().isNotFound());
+		send(admin(), "DELETE", "/api/ledger/admin/payments/" + payment, null).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void reversedPaymentsKeepAuditHistoryAndCanBeRestored() throws Exception {
+		String anna = createMember("Anna", ANNA);
+		String input = """
+				{"memberId":"%s","date":"2024-01-10","amount":5000,"note":"Cash"}
+				""".formatted(anna);
+		for (String direction : new String[] { "", "/sent" }) {
+			String payment = com.jayway.jsonpath.JsonPath.read(body(send(admin(), "POST", "/api/ledger/admin/payments" + direction, input)
+				.andExpect(status().isCreated())), "$.id");
+			String path = "/api/ledger/admin/payments/" + payment;
+			String first = com.jayway.jsonpath.JsonPath.read(body(send(admin(), "POST", path + "/reverse", null)
+				.andExpect(status().isOk()).andExpect(jsonPath("$.reversedAt").exists())), "$.reversedAt");
+			send(admin(), "POST", path + "/reverse", null).andExpect(status().isOk()).andExpect(jsonPath("$.reversedAt").value(first));
+			send(admin(), "PUT", path, input).andExpect(status().isConflict());
+			send(admin(), "GET", "/api/ledger/admin/members/" + anna + "/history", null)
+				.andExpect(jsonPath("$.history[0].reversedAt").exists()).andExpect(jsonPath("$.history[0].balance").value(0));
+			send(friend(ANNA), "GET", "/api/ledger/me", null).andExpect(jsonPath("$.member.history", hasSize(0)));
+			send(admin(), "POST", path + "/restore", null).andExpect(status().isOk())
+				.andExpect(jsonPath("$.direction").value(direction.isEmpty() ? "RECEIVED" : "SENT"));
+			assertThat(balanceOf(anna)).isEqualTo(direction.isEmpty() ? -5000 : 5000);
+			send(admin(), "POST", path + "/restore", null).andExpect(status().isOk());
+			send(admin(), "DELETE", path, null).andExpect(status().isNoContent());
+		}
+		String missing = "/api/ledger/admin/payments/00000000-0000-0000-0000-000000000001";
+		send(admin(), "POST", missing + "/reverse", null).andExpect(status().isNotFound());
+		send(admin(), "POST", missing + "/restore", null).andExpect(status().isNotFound());
+		send(admin(), "DELETE", "/api/ledger/admin/members/" + anna, null).andExpect(status().isConflict());
+	}
+
+	@Test
+	void moneySentOffsetsWhatTheAdminOwesAndKeepsItsDirectionWhenEdited() throws Exception {
+		String anna = createMember("Anna", ANNA);
+		createGroup("2024-01-09", "Covered the court", participants(anna, "1"), 0, "\"shareAmount\":-120000");
+		send(admin(), "POST", "/api/ledger/admin/payments", """
+				{"memberId":"%s","date":"2024-01-10","amount":10000}
+				""".formatted(anna)).andExpect(status().isCreated()).andExpect(jsonPath("$.direction").value("RECEIVED"));
+		assertThat(balanceOf(anna)).isEqualTo(-130000);
+
+		String payment = com.jayway.jsonpath.JsonPath.read(body(send(admin(), "POST", "/api/ledger/admin/payments/sent", """
+				{"memberId":"%s","date":"2024-01-11","amount":50000}
+				""".formatted(anna)).andExpect(status().isCreated()).andExpect(jsonPath("$.direction").value("SENT"))), "$.id");
+		assertThat(balanceOf(anna)).isEqualTo(-80000);
+		send(friend(ANNA), "GET", "/api/ledger/me", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.member.balance").value(-80000))
+			.andExpect(jsonPath("$.member.history[0].direction").value("SENT"))
+			.andExpect(jsonPath("$.member.history[0].amount").value(50000))
+			.andExpect(jsonPath("$.member.history[0].balance").value(-80000))
+			.andExpect(jsonPath("$.member.history[0].id").doesNotExist())
+			.andExpect(jsonPath("$.member.history[1].direction").value("RECEIVED"));
+
+		String path = "/api/ledger/admin/payments/" + payment;
+		send(admin(), "PUT", path, """
+				{"memberId":"%s","date":"2024-01-11","amount":130000,"note":"Settled"}
+				""".formatted(anna)).andExpect(status().isOk()).andExpect(jsonPath("$.direction").value("SENT"));
+		assertThat(balanceOf(anna)).isZero();
+		send(admin(), "DELETE", path, null).andExpect(status().isNoContent());
+		assertThat(balanceOf(anna)).isEqualTo(-130000);
 	}
 
 	@ParameterizedTest
@@ -388,6 +449,23 @@ class LedgerApiTests extends LedgerTestSupport {
 			.andExpect(jsonPath("$[1].note").value("Older"));
 		send(admin(), "GET", "/api/ledger/admin/expenses?limit=1&offset=1", null).andExpect(jsonPath("$", hasSize(1)))
 			.andExpect(jsonPath("$[0].note").value("Older"));
+	}
+
+	@Test
+	void expenseFiltersApplyBeforePaginationAndCombineWithEachOther() throws Exception {
+		String anna = createMember("Anna", ANNA);
+		String shares = participants(anna, "1");
+		String reversed = createGroup("2024-01-09", "Court cancelled", shares, 0, "\"shareAmount\":1000");
+		createGroup("2024-01-09", "Court fee", shares, 0, "\"shareAmount\":1000");
+		createGroup("2024-03-09", "Shuttlecocks", shares, 0, "\"shareAmount\":2000");
+		send(admin(), "POST", "/api/ledger/admin/expenses/" + reversed + "/reverse", null).andExpect(status().isOk());
+
+		String path = "/api/ledger/admin/expenses?limit=1&note=COURT&date=2024-01-09";
+		send(admin(), "GET", path + "&status=REVERSED", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].id").value(reversed));
+		send(admin(), "GET", path + "&status=ACTIVE", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].note").value("Court fee"));
+		send(admin(), "GET", path + "&status=ACTIVE&offset=1", null).andExpect(jsonPath("$", hasSize(0)));
 	}
 
 }
