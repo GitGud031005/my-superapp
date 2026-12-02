@@ -1,4 +1,4 @@
-.p5r-scope{
+.p5r-scope, :where(:root:has(.p5r-viewport-scrollbar)){
 --space-1:4px;
 --space-2:8px;
 --space-3:12px;

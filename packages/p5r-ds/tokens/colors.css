@@ -1,4 +1,4 @@
-.p5r-scope{
+.p5r-scope, :where(:root:has(.p5r-viewport-scrollbar)){
 /* base palette. "measured" = pixel count on real P5R sprites; "card" = carried over from reference/calling-card and reference/phansite-prototype */
 --red-500:#ff0000; /* measured signature red: logo, banner, large surfaces, red text on black */
 --red-600:#e3001b; /* card red: fill behind small white text (white on it = 4.9:1, on #ff0000 only 4.0:1) */

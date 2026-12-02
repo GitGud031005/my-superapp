@@ -6,20 +6,22 @@
 
 /* ---------- Scrollbars ---------- */
 @media (forced-colors: none){
-  .p5r-scope{ scrollbar-color:var(--accent-primary) var(--surface-panel-dark); }
+  :where(.p5r-scope, :root:has(.p5r-viewport-scrollbar)){
+    scrollbar-color:var(--accent-primary) var(--surface-panel-dark);
+  }
   @media (pointer: fine){
     /* Non-auto scrollbar-color takes precedence over the scrollbar pseudo-elements. */
     @supports selector(::-webkit-scrollbar-thumb){
-      .p5r-scope{ scrollbar-color:auto; }
-      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar{ width:var(--space-3); height:var(--space-3); }
-      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-track,
-      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-corner{ background:var(--surface-panel-dark); }
-      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-thumb{
+      :where(.p5r-scope, :root:has(.p5r-viewport-scrollbar)){ scrollbar-color:auto; }
+      :where(.p5r-scope, .p5r-scope *, :root:has(.p5r-viewport-scrollbar))::-webkit-scrollbar{ width:var(--space-3); height:var(--space-3); }
+      :where(.p5r-scope, .p5r-scope *, :root:has(.p5r-viewport-scrollbar))::-webkit-scrollbar-track,
+      :where(.p5r-scope, .p5r-scope *, :root:has(.p5r-viewport-scrollbar))::-webkit-scrollbar-corner{ background:var(--surface-panel-dark); }
+      :where(.p5r-scope, .p5r-scope *, :root:has(.p5r-viewport-scrollbar))::-webkit-scrollbar-thumb{
         background:var(--accent-primary); border:2px solid var(--surface-panel-dark);
-        border-radius:var(--radius-none); box-shadow:inset 2px 0 0 var(--stroke-on-dark);
+        border-radius:var(--radius-none, 0); box-shadow:inset 2px 0 0 var(--stroke-on-dark);
       }
-      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-thumb:hover{ background:var(--accent-primary-hover); }
-      :where(.p5r-scope, .p5r-scope *)::-webkit-scrollbar-thumb:active{ background:var(--accent-primary-hover-dark); }
+      :where(.p5r-scope, .p5r-scope *, :root:has(.p5r-viewport-scrollbar))::-webkit-scrollbar-thumb:hover{ background:var(--accent-primary-hover); }
+      :where(.p5r-scope, .p5r-scope *, :root:has(.p5r-viewport-scrollbar))::-webkit-scrollbar-thumb:active{ background:var(--accent-primary-hover-dark); }
     }
   }
 }
