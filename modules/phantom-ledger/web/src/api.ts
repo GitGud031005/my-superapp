@@ -41,6 +41,7 @@ export interface Member {
   name: string;
   email: string | null;
   balance: number;
+  lastActivity: string | null;
 }
 
 export interface MemberHistory {

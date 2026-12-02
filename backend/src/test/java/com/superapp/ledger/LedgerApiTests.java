@@ -2,6 +2,7 @@ package com.superapp.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -449,6 +450,27 @@ class LedgerApiTests extends LedgerTestSupport {
 			.andExpect(jsonPath("$[1].note").value("Older"));
 		send(admin(), "GET", "/api/ledger/admin/expenses?limit=1&offset=1", null).andExpect(jsonPath("$", hasSize(1)))
 			.andExpect(jsonPath("$[0].note").value("Older"));
+	}
+
+	@Test
+	void lastActivityIsTheLatestExpenseThatIsNotReversedAndIgnoresPayments() throws Exception {
+		String anna = createMember("Anna", ANNA);
+		String ben = createMember("Ben", null);
+		createGroup("2024-03-09", "Newer", participants(anna, "1"), 0, "\"shareAmount\":1000");
+		createGroup("2024-01-09", "Older", participants(anna, "1"), 0, "\"shareAmount\":1000");
+		String reversed = createGroup("2024-05-09", "Cancelled", participants(anna, "1"), 0, "\"shareAmount\":1000");
+		send(admin(), "POST", "/api/ledger/admin/expenses/" + reversed + "/reverse", null).andExpect(status().isOk());
+		send(admin(), "POST", "/api/ledger/admin/payments", """
+				{"memberId":"%s","date":"2024-06-09","amount":1000}
+				""".formatted(anna)).andExpect(status().isCreated());
+		send(admin(), "POST", "/api/ledger/admin/payments", """
+				{"memberId":"%s","date":"2024-06-09","amount":1000}
+				""".formatted(ben)).andExpect(status().isCreated());
+
+		assertThat(lastActivityOf(anna)).isEqualTo("2024-03-09");
+		assertThat(lastActivityOf(ben)).isNull();
+		send(admin(), "GET", "/api/ledger/admin/members", null).andExpect(jsonPath("$[0].lastActivity").value("2024-03-09"))
+			.andExpect(jsonPath("$[1].lastActivity").value(nullValue()));
 	}
 
 	@Test

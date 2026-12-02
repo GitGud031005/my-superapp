@@ -32,7 +32,9 @@ class LedgerRepository {
 				(COALESCE((SELECT sum(e.share_amount * s.shares) FROM ledger.expense_share s
 						JOIN ledger.expense e ON e.id = s.expense_id WHERE s.member_id = m.id AND e.reversed_at IS NULL), 0)
 				+ COALESCE((SELECT sum(CASE WHEN p.direction = 'SENT' THEN p.amount ELSE -p.amount END)
-						FROM ledger.payment p WHERE p.member_id = m.id AND p.reversed_at IS NULL), 0))::bigint AS balance
+						FROM ledger.payment p WHERE p.member_id = m.id AND p.reversed_at IS NULL), 0))::bigint AS balance,
+				(SELECT max(e.occurred_on) FROM ledger.expense_share s JOIN ledger.expense e ON e.id = s.expense_id
+					WHERE s.member_id = m.id AND e.reversed_at IS NULL) AS last_activity
 			FROM ledger.member m
 			""";
 

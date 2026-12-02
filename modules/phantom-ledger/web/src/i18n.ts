@@ -31,6 +31,7 @@ export const en = {
   refreshFailed: "Couldn't refresh the balances. What you see may be out of date.",
   memberSearch: 'Find a member',
   noMatchingMembers: 'No members match your search.',
+  memberSelected: (name: string) => `Selected ${name}`,
   balancePreview: { before: 'Before', change: 'Change', after: 'Estimated balance' },
 
   session: {
@@ -270,6 +271,7 @@ export const vi: Strings = {
   refreshFailed: 'Không làm mới được số dư. Dữ liệu đang hiển thị có thể đã cũ.',
   memberSearch: 'Tìm thành viên',
   noMatchingMembers: 'Không tìm thấy thành viên phù hợp.',
+  memberSelected: (name) => `Đã chọn ${name}`,
   balancePreview: { before: 'Hiện tại', change: 'Thay đổi', after: 'Dự kiến' },
 
   session: {

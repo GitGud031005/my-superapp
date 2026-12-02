@@ -1,9 +1,9 @@
 import { Button, Dialog, Tag, TextField } from '@superapp/p5r-ds';
-import { useId, useState, type ComponentProps, type SyntheticEvent } from 'react';
+import { useId, useState, type ComponentProps, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { Member } from './api';
 import { useT } from './i18nContext';
 import { formatMoney } from './money';
-import { searchName, type BalanceChange } from './view';
+import { searchName, sortByActivity, startsAWord, type BalanceChange } from './view';
 
 export function ConfirmationDialog(props: ComponentProps<typeof Dialog>) {
   // React bubbles nested dialog events through the parent dialog.
@@ -64,13 +64,39 @@ export function MemberPicker({
   const t = useT();
   const errorId = useId();
   const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState('');
   const query = searchName(search);
-  const visible = members.filter((member) => picked(member.id) || searchName(member.name).includes(query));
+  const visible = sortByActivity(members).filter((member) => picked(member.id) || searchName(member.name).includes(query));
+
+  function pickFirstMatch(event: KeyboardEvent) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    // Enter that only commits an input-method composition must not pick anyone.
+    if (event.nativeEvent.isComposing || !query) return;
+    const candidates = visible.filter((member) => !picked(member.id));
+    const match = candidates.find((member) => startsAWord(member.name, query)) ?? candidates[0];
+    if (!match) return;
+    onToggle(match);
+    setSearch('');
+    setSelected(match.name);
+  }
 
   return (
     <fieldset className="phantom-ledger__fieldset" tabIndex={-1} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}>
       <legend className="phantom-ledger__legend">{legend}</legend>
-      <TextField label={t.memberSearch} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <TextField
+        label={t.memberSearch}
+        type="search"
+        value={search}
+        onChange={(event) => {
+          setSearch(event.target.value);
+          setSelected('');
+        }}
+        onKeyDown={pickFirstMatch}
+      />
+      <p role="status" className="p5r-sr-only">
+        {selected && t.memberSelected(selected)}
+      </p>
       <div className="phantom-ledger__toggles">
         {visible.map((member) => {
           const on = picked(member.id);

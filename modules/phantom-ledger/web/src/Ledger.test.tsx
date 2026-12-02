@@ -40,12 +40,12 @@ const history: Line[] = [
 ];
 
 const members: Member[] = [
-  { id: 'm-anna', name: 'Anna', email: 'anna@example.com', balance: 30000 },
-  { id: 'm-ben', name: 'Ben', email: null, balance: -5000 },
-  { id: 'm-cara', name: 'Cara', email: null, balance: 120000 },
-  { id: 'm-dan', name: 'Dan', email: 'dan@example.com', balance: 0 },
-  { id: 'm-eli', name: 'Eli', email: null, balance: 30000 },
-  { id: 'm-fay', name: 'Fay', email: null, balance: 0 },
+  { id: 'm-anna', name: 'Anna', email: 'anna@example.com', balance: 30000, lastActivity: null },
+  { id: 'm-ben', name: 'Ben', email: null, balance: -5000, lastActivity: null },
+  { id: 'm-cara', name: 'Cara', email: null, balance: 120000, lastActivity: null },
+  { id: 'm-dan', name: 'Dan', email: 'dan@example.com', balance: 0, lastActivity: null },
+  { id: 'm-eli', name: 'Eli', email: null, balance: 30000, lastActivity: null },
+  { id: 'm-fay', name: 'Fay', email: null, balance: 0, lastActivity: null },
 ];
 
 const expense: Expense = {
@@ -469,6 +469,82 @@ describe('admin dialogs', () => {
       shareAmount: 15000,
       ownerShares: 0,
       participants: [{ memberId: 'm-ben', shares: 1 }],
+    });
+  });
+
+  describe('member picker', () => {
+    const activity: Record<string, string> = { 'm-ben': '2024-03-01', 'm-eli': '2024-02-01', 'm-cara': '2024-02-01', 'm-anna': '2024-01-01' };
+    const active = members.map((member) => ({ ...member, lastActivity: activity[member.id] ?? null }));
+
+    async function openPicker(dialogButton: 'Group debt' | 'Personal debt') {
+      const fetchMock = stubApi(adminRoutes({ 'GET /api/ledger/admin/members': respond(200, active) }));
+      renderIn(<Ledger email="boss@example.com" />);
+      fireEvent.click(await screen.findByRole('button', { name: dialogButton }));
+      const search = screen.getByRole('searchbox', { name: 'Find a member' });
+      search.focus();
+      return { fetchMock, search };
+    }
+
+    const toggle = (name: string) => screen.getByRole('button', { name });
+    const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+    const pressEnter = (field: HTMLElement) => fireEvent.keyDown(field, { key: 'Enter' });
+
+    it('lists members by most recent activity, then name, with inactive ones last, and keeps picked ones in place', async () => {
+      await openPicker('Group debt');
+      const order = () =>
+        [...document.querySelectorAll('.phantom-ledger__toggle')].map((button) => button.textContent?.replace('✓ ', ''));
+
+      expect(order()).toEqual(['Ben', 'Cara', 'Eli', 'Anna', 'Dan', 'Fay']);
+      fireEvent.click(toggle('Anna'));
+      expect(order()).toEqual(['Ben', 'Cara', 'Eli', 'Anna', 'Dan', 'Fay']);
+    });
+
+    it('picks the first unpicked match on Enter, preferring a name that starts with the query, clears the field and keeps focus without submitting', async () => {
+      const { fetchMock, search } = await openPicker('Group debt');
+
+      type(search, 'a');
+      expect(pressEnter(search)).toBe(false);
+      expect(toggle('Anna')).toHaveAttribute('aria-pressed', 'true');
+      expect(toggle('Cara')).toHaveAttribute('aria-pressed', 'false');
+      expect(search).toHaveValue('');
+      expect(search).toHaveFocus();
+      expect(screen.getByText('Selected Anna')).toHaveAttribute('role', 'status');
+
+      type(search, 'a');
+      expect(screen.queryByText('Selected Anna')).not.toBeInTheDocument();
+      pressEnter(search);
+      expect(toggle('Cara')).toHaveAttribute('aria-pressed', 'true');
+      expect(toggle('Anna')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByText('Error: Pick at least one member')).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([url]) => url === '/api/ledger/admin/expenses')).toBe(false);
+    });
+
+    it('leaves the text and the picks alone when Enter has nothing to select', async () => {
+      const { search } = await openPicker('Group debt');
+
+      expect(pressEnter(search)).toBe(false);
+      type(search, 'zzz');
+      expect(pressEnter(search)).toBe(false);
+
+      expect(search).toHaveValue('zzz');
+      expect(screen.getByText('No members match your search.')).toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0);
+    });
+
+    it('replaces the single pick on Enter and never un-picks it', async () => {
+      const { search } = await openPicker('Personal debt');
+
+      type(search, 'anna');
+      pressEnter(search);
+      type(search, 'anna');
+      pressEnter(search);
+      expect(toggle('Anna')).toHaveAttribute('aria-pressed', 'true');
+      expect(search).toHaveValue('anna');
+
+      type(search, 'ben');
+      pressEnter(search);
+      expect(toggle('Ben')).toHaveAttribute('aria-pressed', 'true');
+      expect(toggle('Anna')).toHaveAttribute('aria-pressed', 'false');
     });
   });
 

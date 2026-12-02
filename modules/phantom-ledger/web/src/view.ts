@@ -1,11 +1,22 @@
 import type { Expense, Member } from './api';
 
+const byName = (a: Member, b: Member) => a.name.localeCompare(b.name, 'vi');
+
 export function sortByDebt(members: Member[]): Member[] {
-  return [...members].sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name, 'vi'));
+  return [...members].sort((a, b) => b.balance - a.balance || byName(a, b));
+}
+
+export function sortByActivity(members: Member[]): Member[] {
+  return [...members].sort((a, b) => (b.lastActivity ?? '').localeCompare(a.lastActivity ?? '') || byName(a, b));
 }
 
 export function searchName(text: string) {
   return text.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
+}
+
+export function startsAWord(name: string, query: string) {
+  const normalized = searchName(name);
+  return normalized.startsWith(query) || normalized.includes(` ${query}`);
 }
 
 export function ledgerStats(members: Member[]) {

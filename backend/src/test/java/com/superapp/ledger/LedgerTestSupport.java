@@ -108,4 +108,8 @@ abstract class LedgerTestSupport {
 		return balance.longValue();
 	}
 
+	String lastActivityOf(String memberId) throws Exception {
+		return JsonPath.read(body(send(admin(), "GET", "/api/ledger/admin/members/" + memberId + "/history", null)), "$.member.lastActivity");
+	}
+
 }

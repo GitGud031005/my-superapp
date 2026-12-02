@@ -52,7 +52,7 @@ final class LedgerApi {
 		}
 	}
 
-	record Member(UUID id, String name, String email, long balance) {
+	record Member(UUID id, String name, String email, long balance, LocalDate lastActivity) {
 
 	}
 
