@@ -51,7 +51,7 @@ describe('PhantomLedgerModule', () => {
     stubApi({ 'GET /api/me': respond(401, { error: 'unauthenticated' }) });
     renderModule();
 
-    expect(await screen.findByRole('link', { name: '← Superapp' })).toHaveAttribute('href', '/');
+    expect(await screen.findByRole('link', { name: '← Home' })).toHaveAttribute('href', '/');
   });
 
   it('shows the user name and a sign-out button when signed in', async () => {

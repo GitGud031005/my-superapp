@@ -9,7 +9,7 @@ export const LANG_NAMES: Record<Lang, string> = { vi: 'Tiếng Việt', en: 'Eng
 export const en = {
   language: 'Language',
   skipToContent: 'Skip to ledger content',
-  backToSuperapp: '← Superapp',
+  backToHome: '← Home',
   loading: 'Loading…',
   couldntLoad: "Couldn't load",
   tryAgain: 'Try again',
@@ -248,7 +248,7 @@ export type Strings = typeof en;
 export const vi: Strings = {
   language: 'Ngôn ngữ',
   skipToContent: 'Đến nội dung sổ nợ',
-  backToSuperapp: '← Superapp',
+  backToHome: '← Trang chủ',
   loading: 'Đang tải…',
   couldntLoad: 'Không tải được',
   tryAgain: 'Thử lại',

@@ -46,7 +46,7 @@ export function TopBar({ name, onSignOut }: { name?: string; onSignOut: () => vo
     <div className="phantom-ledger__topbar">
       <div className="phantom-ledger__topbar-inner">
         <a className="phantom-ledger__back" href="/">
-          <span>{t.backToSuperapp}</span>
+          <span>{t.backToHome}</span>
         </a>
         <LangToggle />
         {name ? (

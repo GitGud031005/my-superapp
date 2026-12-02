@@ -530,8 +530,10 @@
 .phantom-ledger__form-actions {
   position: sticky;
   z-index: 1;
-  inset-block-end: 0;
-  padding-block: var(--space-3);
+  /* Sticky stops at the body's content edge; reach over its bottom padding so nothing scrolls under the bar. */
+  inset-block-end: calc(-1 * var(--space-5));
+  margin-block-end: calc(-1 * var(--space-5));
+  padding-block: var(--space-3) calc(var(--space-3) + var(--space-5));
   background: var(--surface-panel-dark);
   border-block-start: var(--outline-w) solid var(--border-subtle-on-dark);
 }
