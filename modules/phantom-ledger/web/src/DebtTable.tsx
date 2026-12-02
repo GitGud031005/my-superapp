@@ -56,7 +56,7 @@ export function DebtTable({
           <th scope="col" role="columnheader" className="phantom-ledger__col-gmail">
             {t.table.gmail}
           </th>
-          <th scope="col" role="columnheader">
+          <th scope="col" role="columnheader" className="phantom-ledger__col-actions">
             {t.table.actions}
           </th>
         </tr>

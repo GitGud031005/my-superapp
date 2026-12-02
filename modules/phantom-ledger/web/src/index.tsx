@@ -57,7 +57,7 @@ function Module() {
       <Backdrop />
       <TopBar name={session.status === 'signed-in' ? session.me.name : undefined} onSignOut={() => void handleSignOut()} />
       <div id="ledger-content" tabIndex={-1} className="phantom-ledger__page">
-        <Hero />
+        {session.status !== 'signed-in' && <Hero />}
         {session.status === 'loading' && (
           <p role="status" className="phantom-ledger__status">
             {t.session.checking}
@@ -104,7 +104,7 @@ function Module() {
 
 export default function PhantomLedgerModule() {
   return (
-    <I18nProvider className="p5r-scope phantom-ledger">
+    <I18nProvider className="p5r-scope p5r-viewport-scrollbar phantom-ledger">
       <Module />
     </I18nProvider>
   );

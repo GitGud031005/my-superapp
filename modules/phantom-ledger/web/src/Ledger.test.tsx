@@ -1,9 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Expense, Line, Member } from './api';
 import { Ledger } from './Ledger';
 import { respond, stubApi } from './testApi';
-import { renderIn } from './testUtils';
+import { renderIn, stubResizeObserver } from './testUtils';
+
+beforeEach(stubResizeObserver);
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -170,16 +172,15 @@ describe('admin debt table', () => {
     expect(within(stats).getByText('You owe').nextElementSibling).toHaveTextContent(/5\.000đ.*1 person/);
   });
 
-  it('hides settled rows with the toggle but keeps people who are ahead', async () => {
+  it('puts the full member table directly after the dashboard actions', async () => {
     stubApi(adminRoutes());
     renderIn(<Ledger email="boss@example.com" />);
 
-    await screen.findByRole('table');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide settled' }));
-
-    expect(rowNames()).toEqual(['Cara', 'Anna', 'Eli', 'Ben']);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide settled' }));
-    expect(rowNames()).toHaveLength(6);
+    const table = await screen.findByRole('table');
+    expect(rowNames()).toEqual(['Cara', 'Anna', 'Eli', 'Dan', 'Fay', 'Ben']);
+    expect(within(table).getAllByText('0đ')).toHaveLength(2);
+    expect(screen.queryByRole('searchbox', { name: 'Find a member' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Hide settled' })).not.toBeInTheDocument();
   });
 
   it('shows the Gmail link as text, never colour alone', async () => {

@@ -1,6 +1,7 @@
-import { AwardToast, Button, Dialog, Panel, TextField } from '@superapp/p5r-ds';
+import { AwardToast, Button, Dialog, Panel } from '@superapp/p5r-ds';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { listMembers, type Expense, type ExpenseFilters, type Line, type Member, type Mine, type PaymentDirection } from './api';
+import { Hero } from './Chrome';
 import { DebtTable, type DebtRow } from './DebtTable';
 import { ExpensesList } from './ExpensesList';
 import { GroupDebtForm } from './GroupDebtForm';
@@ -13,7 +14,7 @@ import { MyLedger } from './MyLedger';
 import { formatMoney } from './money';
 import { PaymentForm } from './PaymentForm';
 import { PersonalDebtForm } from './PersonalDebtForm';
-import { ledgerStats, searchName, sortByDebt } from './view';
+import { ledgerStats, sortByDebt } from './view';
 
 type Modal =
   | { kind: 'group'; expense?: Expense; returnTo?: Modal }
@@ -54,15 +55,18 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
   const t = useT();
   const { load, stale, reload, refresh } = useLoad(listMembers);
   const [modal, setModalState] = useState<Modal | null>(null);
-  const [hideSettled, setHideSettled] = useState(false);
-  const [search, setSearch] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [expenseFilters, setExpenseFilters] = useState<ExpenseFilters>({ status: 'ALL', note: '', date: '' });
   const current = useRef<Modal | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const shownKey = useRef<string | null>(null);
   const openedBy = useRef<HTMLElement | null>(null);
-  const memberSearch = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const sorted = useMemo(() => (load.status === 'ready' ? sortByDebt(load.data) : []), [load]);
   const members = load.status === 'ready' ? load.data : [];
@@ -203,30 +207,30 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
 
   return (
     <div className="phantom-ledger__stack">
+      {load.status !== 'ready' && <Hero />}
       <Loaded load={load} onRetry={reload}>
         {(list) => {
           const stats = ledgerStats(list);
-          const query = searchName(search);
-          const rows: DebtRow[] = sorted
-            .map((member, index) => ({ member, rank: member.balance > 0 ? index + 1 : null }))
-            .filter(({ member }) => !(hideSettled && member.balance === 0))
-            .filter(({ member }) => !query || searchName(member.name).includes(query));
+          const rows: DebtRow[] = sorted.map((member, index) => ({ member, rank: member.balance > 0 ? index + 1 : null }));
           const largest = Math.max(0, ...list.map((member) => member.balance));
 
           return (
             <>
-              <section aria-label={t.stats.label}>
-                <dl className="phantom-ledger__stats">
-                  <Stat label={t.stats.totalOwed} index={0}>
-                    <strong className="phantom-ledger__stat-value">{formatMoney(stats.totalOwed)}</strong>
-                    <span>{stats.owing} {t.stats.people(stats.owing)}</span>
-                  </Stat>
-                  <Stat label={t.stats.totalPayable} index={1}>
-                    <strong className="phantom-ledger__stat-value">{formatMoney(stats.totalPayable)}</strong>
-                    <span>{stats.ahead} {t.stats.people(stats.ahead)}</span>
-                  </Stat>
-                </dl>
-              </section>
+              <div className="phantom-ledger__dashboard-hero">
+                <Hero />
+                <section aria-label={t.stats.label}>
+                  <dl className="phantom-ledger__stats">
+                    <Stat label={t.stats.totalOwed} index={0}>
+                      <strong className="phantom-ledger__stat-value">{formatMoney(stats.totalOwed)}</strong>
+                      <span>{stats.owing} {t.stats.people(stats.owing)}</span>
+                    </Stat>
+                    <Stat label={t.stats.totalPayable} index={1}>
+                      <strong className="phantom-ledger__stat-value">{formatMoney(stats.totalPayable)}</strong>
+                      <span>{stats.ahead} {t.stats.people(stats.ahead)}</span>
+                    </Stat>
+                  </dl>
+                </section>
+              </div>
 
               <div className="phantom-ledger__menu" role="group" aria-label={t.actions.label}>
                 <div className="phantom-ledger__entries">
@@ -243,15 +247,15 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
                     </Button>
                   </div>
                 </div>
-                <div className="p5r-button-row phantom-ledger__secondary">
-                  <Button variant="light" size="sm" onClick={(event) => open({ kind: 'member' }, event.currentTarget)}>
+                <div className="phantom-ledger__secondary">
+                  <Button variant="dark" onClick={(event) => open({ kind: 'member' }, event.currentTarget)}>
                     {t.actions.addMember}
                   </Button>
-                  <Button variant="light" size="sm" onClick={(event) => open({ kind: 'expenses' }, event.currentTarget)}>
+                  <Button variant="dark" onClick={(event) => open({ kind: 'expenses' }, event.currentTarget)}>
                     {t.expenses.title}
                   </Button>
                   {mine && (
-                    <Button variant="light" size="sm" onClick={(event) => open({ kind: 'mine' }, event.currentTarget)}>
+                    <Button variant="dark" onClick={(event) => open({ kind: 'mine' }, event.currentTarget)}>
                       {t.friend.myLedger}
                     </Button>
                   )}
@@ -262,7 +266,7 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
                 {notice ? `${t.saved}: ${notice}` : ''}
               </div>
               {notice && (
-                <div aria-hidden="true">
+                <div className="phantom-ledger__saved-toast" aria-hidden="true">
                   <AwardToast title={t.saved}>{notice}</AwardToast>
                 </div>
               )}
@@ -280,42 +284,25 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
                   <p>{t.table.noMembersText}</p>
                 </Panel>
               ) : (
-                <>
-                  <div ref={memberSearch} className="phantom-ledger__member-search">
-                    <TextField label={t.memberSearch} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-                    {search && <Button variant="light" size="sm" onClick={() => { setSearch(''); memberSearch.current?.querySelector('input')?.focus(); }}>{t.table.clearSearch}</Button>}
-                  </div>
-                  <div className="phantom-ledger__board-tools">
-                    <label className="phantom-ledger__check">
-                      <input type="checkbox" checked={hideSettled} onChange={(event) => setHideSettled(event.target.checked)} />
-                      {t.table.hideSettled}
-                    </label>
-                    <p className="phantom-ledger__settled">{t.stats.settled} <strong>{stats.settled} {t.stats.people(stats.settled)}</strong></p>
-                  </div>
-                  {rows.length === 0 ? (
-                    <p role="status">{query ? t.noMatchingMembers : t.table.allHidden}</p>
-                  ) : (
-                    <DebtTable
-                      rows={rows}
-                      largest={largest}
-                      renderActions={(member) => {
-                        const sending = member.balance < 0;
-                        return (
-                          <>
-                            <Button variant="light" size="sm" aria-label={t.table.historyOf(member.name)} onClick={(event) => open({ kind: 'history', memberId: member.id }, event.currentTarget)}>
-                              {t.table.history}
-                            </Button>
-                            <Button variant="light" size="sm"
-                              aria-label={(sending ? t.table.recordSentFor : t.table.recordPaymentFor)(member.name)}
-                              onClick={(event) => open({ kind: 'payment', member, direction: sending ? 'SENT' : 'RECEIVED' }, event.currentTarget)}>
-                              {sending ? t.table.recordSent : t.table.recordPayment}
-                            </Button>
-                          </>
-                        );
-                      }}
-                    />
-                  )}
-                </>
+                <DebtTable
+                  rows={rows}
+                  largest={largest}
+                  renderActions={(member) => {
+                    const sending = member.balance < 0;
+                    return (
+                      <>
+                        <Button variant="light" size="sm" aria-label={t.table.historyOf(member.name)} onClick={(event) => open({ kind: 'history', memberId: member.id }, event.currentTarget)}>
+                          {t.table.history}
+                        </Button>
+                        <Button variant="light" size="sm"
+                          aria-label={(sending ? t.table.recordSentFor : t.table.recordPaymentFor)(member.name)}
+                          onClick={(event) => open({ kind: 'payment', member, direction: sending ? 'SENT' : 'RECEIVED' }, event.currentTarget)}>
+                          {sending ? t.table.recordSent : t.table.recordPayment}
+                        </Button>
+                      </>
+                    );
+                  }}
+                />
               )}
             </>
           );

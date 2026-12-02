@@ -60,7 +60,6 @@ export const en = {
     label: 'Totals',
     totalOwed: 'Owed to you',
     totalPayable: 'You owe',
-    settled: 'Settled',
     people: (count: number): string => (count === 1 ? 'person' : 'people'),
   },
 
@@ -91,11 +90,8 @@ export const en = {
     settled: 'Settled',
     owes: 'Owes you',
     ahead: 'You owe',
-    hideSettled: 'Hide settled',
-    clearSearch: 'Clear search',
     noMembers: 'No members yet',
     noMembersText: 'Add the first member to start the ledger.',
-    allHidden: 'Everyone shown here is settled. Untick “Hide settled” to see them.',
   },
 
   member: {
@@ -303,7 +299,6 @@ export const vi: Strings = {
     label: 'Tổng quan',
     totalOwed: 'Họ nợ bạn',
     totalPayable: 'Bạn nợ',
-    settled: 'Đã xong',
     people: () => 'người',
   },
 
@@ -334,11 +329,8 @@ export const vi: Strings = {
     settled: 'Đã xong',
     owes: 'Nợ bạn',
     ahead: 'Bạn nợ',
-    hideSettled: 'Ẩn người đã xong',
-    clearSearch: 'Xóa tìm kiếm',
     noMembers: 'Chưa có thành viên',
     noMembersText: 'Thêm thành viên đầu tiên để bắt đầu sổ nợ.',
-    allHidden: 'Mọi người đang hiển thị đều đã xong. Bỏ chọn “Ẩn người đã xong” để xem lại.',
   },
 
   member: {

@@ -1,5 +1,6 @@
 import { getMyLedger } from './api';
 import { AdminLedger } from './AdminLedger';
+import { Hero } from './Chrome';
 import { useLoad } from './hooks';
 import { Loaded } from './Loaded';
 import { MyLedger, Unlinked } from './MyLedger';
@@ -7,13 +8,16 @@ import { MyLedger, Unlinked } from './MyLedger';
 export function Ledger({ email }: { email: string }) {
   const { load, reload, refresh } = useLoad(getMyLedger);
 
+  if (load.status === 'ready' && load.data.admin) {
+    return <AdminLedger mine={load.data.member} refreshMine={refresh} />;
+  }
+
   return (
-    <Loaded load={load} onRetry={reload}>
-      {(ledger) => {
-        if (ledger.admin) return <AdminLedger mine={ledger.member} refreshMine={refresh} />;
-        if (ledger.member) return <MyLedger mine={ledger.member} />;
-        return <Unlinked email={email} />;
-      }}
-    </Loaded>
+    <>
+      <Hero />
+      <Loaded load={load} onRetry={reload}>
+        {(ledger) => ledger.member ? <MyLedger mine={ledger.member} /> : <Unlinked email={email} />}
+      </Loaded>
+    </>
   );
 }

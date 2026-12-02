@@ -12,6 +12,12 @@ export function Backdrop() {
       <Star points={5} className="phantom-ledger__corner phantom-ledger__corner--top-end" />
       <Star points={4} className="phantom-ledger__corner phantom-ledger__corner--bottom-end" />
       <Scribble className="phantom-ledger__corner phantom-ledger__corner--mid-start" />
+      <div className="phantom-ledger__side-motif phantom-ledger__side-motif--start">
+        <Star points={4} className="phantom-ledger__side-spark" />
+      </div>
+      <div className="phantom-ledger__side-motif phantom-ledger__side-motif--end">
+        <Star points={4} className="phantom-ledger__side-spark" />
+      </div>
     </div>
   );
 }
@@ -42,19 +48,18 @@ export function TopBar({ name, onSignOut }: { name?: string; onSignOut: () => vo
         <a className="phantom-ledger__back" href="/">
           <span>{t.backToSuperapp}</span>
         </a>
-        {name && (
-          <p className="phantom-ledger__signed-in">
-            {t.session.signedInAs} <strong>{name}</strong>
-          </p>
-        )}
-        <div className="phantom-ledger__actions">
-          <LangToggle />
-          {name && (
-            <Button variant="light" size="sm" onClick={onSignOut}>
+        <LangToggle />
+        {name ? (
+          <div className="phantom-ledger__account">
+            <p className="phantom-ledger__signed-in">
+              <span>{t.session.signedInAs}</span>
+              <strong>{name}</strong>
+            </p>
+            <Button variant="dark" size="sm" className="phantom-ledger__sign-out" onClick={onSignOut}>
               {t.session.signOut}
             </Button>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
