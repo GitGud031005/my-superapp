@@ -11,7 +11,7 @@ Personal superapp: a neutral shell that hosts feature modules. The first module 
 - `infra/compose.yaml`: local Postgres, read by Spring's docker-compose support. `backend` and `web` services sit behind `--profile full`, so dev only starts Postgres
 - `infra/k8s/`: kustomize `base/` plus `overlays/minikube/` (adds Postgres; `secrets.env` is gitignored, copy from `secrets.env.example`)
 - `backend/Dockerfile` (context `backend/`) and `apps/web/Dockerfile` (context repo root, nginx template in `apps/web/nginx/`)
-- `render.yaml`: Render Blueprint for the backend; `apps/web/wrangler.jsonc` + `apps/web/worker/`: Cloudflare Worker (see Deploy section)
+- `render.yaml`: Render Blueprint for the backend; `vercel.json`: the main frontend deploy; `apps/web/wrangler.jsonc` + `apps/web/worker/`: Cloudflare Worker (see Deploy section)
 - `.github/workflows/ci.yml`: CI (see CI section); `scripts/ci/`: scripts the workflow calls and you can run locally
 
 Workspace tooling is pnpm; shared dev tooling (TypeScript, ESLint, Vitest) lives in the root `package.json`.
@@ -37,7 +37,10 @@ One file, `.github/workflows/ci.yml`, with jobs `guard`, `web`, `backend`, `imag
 
 ## Deploy
 
-Worker (Cloudflare Workers static assets, `apps/web`) serves `dist/` and proxies `/api/*` to the Render backend (Docker, free, `prod` profile), which uses Neon Postgres. Setup order, values and rollback are in README "Deploy". Nothing deploys from CI.
+Vercel (`vercel.json`, https://my-superapp-ashy.vercel.app) serves `dist/` and rewrites `/api/*` to the Render backend (Docker, free, `prod` profile), which uses Neon Postgres. The older Cloudflare Worker (`apps/web`) still serves the same app against the same backend. Setup order, values and rollback are in README "Deploy". Nothing deploys from CI.
+
+- Render runs with `SERVER_FORWARD_HEADERS_STRATEGY=native` (`render.yaml`), or Google sign-in through Vercel sends an `onrender.com` redirect URI. Never move it into `application.yaml`: locally it drops the `:5173` port.
+- Back up Neon before any deploy that carries a new Flyway migration. The deployed app holds the authoritative ledger; entries made on `localhost` never reach it.
 
 - The Worker's `scheduled` cron (every 10 min) keeps Render awake by calling `/actuator/health/liveness`. Never point it at an endpoint that touches the database, or Neon can no longer suspend.
 - Readiness (`/actuator/health/readiness`, Render's health check) must not include `db`. Probes are enabled explicitly in `application.yaml` because Spring only auto-enables them on Kubernetes.

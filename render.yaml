@@ -14,6 +14,9 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
+      # Through Vercel's rewrite the default "framework" strategy builds the OAuth redirect_uri from the Render host.
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: native
       - key: SPRING_DATASOURCE_URL
         sync: false
       - key: SPRING_DATASOURCE_USERNAME

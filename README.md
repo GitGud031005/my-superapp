@@ -48,7 +48,7 @@ After deleting or renaming anything in `backend/src/main/resources`, run `./mvnw
 
 ## Google login
 
-The `identity` backend module signs users in with Google (OpenID Connect, scopes `openid profile email`). Every OAuth endpoint lives under `/api`, because the Worker only proxies `/api/*`:
+The `identity` backend module signs users in with Google (OpenID Connect, scopes `openid profile email`). Every OAuth endpoint lives under `/api`, because Vercel and the Worker only proxy `/api/*`:
 
 | What | URL |
 | --- | --- |
@@ -61,12 +61,15 @@ Everything else under `/api/**` requires a session; `/actuator/health/**` is pub
 
 The redirect URI is built from the forwarded host (`server.forward-headers-strategy: framework`): the Worker sets `X-Forwarded-Host` and `X-Forwarded-Proto`, nginx does the same in the full compose stack, and Vite's dev proxy (`apps/web/vite.config.ts`) sets them too, because on its own it rewrites `Host` to the backend's, so locally Spring builds `http://localhost:5173/api/login/oauth2/code/google`.
 
+Render overrides the strategy with `SERVER_FORWARD_HEADERS_STRATEGY=native` (Tomcat then reads only `X-Forwarded-*`). With `framework`, sign-in through Vercel sent an `onrender.com` redirect URI, most likely because a `Forwarded` header takes priority over `X-Forwarded-Host` there. Do not set `native` locally: it drops the `:5173` port that Vite's proxy sends.
+
 **Expired sessions are never cleaned up.** Spring Session JDBC normally runs a cleanup job every minute, which would hit Postgres forever and keep Neon awake, so `spring.session.jdbc.cleanup-cron` is `"-"` (disabled). Expired rows pile up in `identity.spring_session` but are ignored on read, so correctness is unaffected; at a handful of users the table stays tiny. If it ever matters, delete by hand: `DELETE FROM identity.spring_session WHERE expiry_time < (extract(epoch FROM now()) * 1000)::bigint;`. Never turn the cron back on and never add another timer that touches the database.
 
 ### Create the Google OAuth client
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → pick or create a project → APIs & Services → OAuth consent screen (Google Auth Platform) → fill in the app name and your email.
-2. Credentials → Create credentials → OAuth client ID → type **Web application**. Add both authorized redirect URIs:
+2. Credentials → Create credentials → OAuth client ID → type **Web application**. Add these authorized redirect URIs:
+   - `https://my-superapp-ashy.vercel.app/api/login/oauth2/code/google`
    - `https://my-superapp-web.nguyenphuc102005.workers.dev/api/login/oauth2/code/google`
    - `http://localhost:5173/api/login/oauth2/code/google`
 3. Copy the client ID and secret. Keep the secret out of git and chat.
@@ -166,7 +169,7 @@ Phase 5 deploy note: Render builds the backend from this Dockerfile with Root Di
 | `backend` | `./mvnw -B verify` in `backend/` (Testcontainers uses the runner's Docker) |
 | `images` | builds both Docker images without pushing them, then fails if the web image holds any png/jpg/gif/webp |
 
-CI never pushes an image. Render builds the backend image itself and Cloudflare Workers Builds builds the web app (see Deploy).
+CI never pushes an image. Render builds the backend image itself; Vercel and Cloudflare Workers Builds build the web app (see Deploy).
 
 Run the checks locally from the repo root:
 
@@ -182,12 +185,14 @@ actionlint also runs shellcheck over the `run:` blocks. No output means no findi
 All three pieces run on free tiers. Nothing is deployed from CI; each service builds from this repo.
 
 ```
-browser ──> Cloudflare Worker "my-superapp-web" ──/api/*──> Render web service (Docker, Singapore) ──JDBC──> Neon Postgres 17 (ap-southeast-1)
-              serves apps/web/dist (static assets)            my-superapp-backend, spins down after 15 min idle
+browser ──> Vercel "my-superapp-ashy.vercel.app" ──/api/*──> Render web service (Docker, Singapore) ──JDBC──> Neon Postgres 17 (ap-southeast-1)
+              serves apps/web/dist (static assets)             my-superapp-backend, spins down after 15 min idle
+
+Cloudflare Worker "my-superapp-web": a second, older frontend for the same backend
               cron every 10 min ──> GET /actuator/health/liveness
 ```
 
-The browser only ever talks to the Worker, so `/api` is same-origin and the backend needs no CORS. Static asset requests are free and unlimited; the Worker only runs for `/api/*` and for the cron.
+The browser only ever talks to its frontend, so `/api` is same-origin and the backend needs no CORS. Vercel rewrites `/api/*` as configured in `vercel.json`. The Worker still serves the same app, and its cron is what keeps Render awake (see [Keep-warm cron](#keep-warm-cron)), so do not delete it without a replacement.
 
 ### Order of setup
 
@@ -210,31 +215,35 @@ The browser only ever talks to the Worker, so `/api` is same-origin and the back
    Workers Builds defaults to Node 24 and reads `packageManager` for pnpm, so no `.node-version` file is needed.
 4. **Point the Worker at the real backend.** `apps/web/wrangler.jsonc` ships with the placeholder `API_ORIGIN` `https://my-superapp-backend.onrender.com`. If the Render URL differs, change `vars.API_ORIGIN` there, commit, and let Workers Builds redeploy.
 5. Open the `*.workers.dev` URL: `/` is the neutral shell, `/ledger` the module, `/api/...` reaches Spring.
+6. **Vercel** (web). Add New → Project → import this repo from `main`, Root Directory `./`. Build settings and the `/api/*` rewrite come from `vercel.json`; no environment variables are needed. The rewrite names the Render URL, so change it there if the URL differs. Add the Vercel callback to the OAuth client.
 
 ### Environment
 
 | Where | Variable | Value |
 | --- | --- | --- |
 | Render | `SPRING_PROFILES_ACTIVE` | `prod` (set by the Blueprint) |
+| Render | `SERVER_FORWARD_HEADERS_STRATEGY` | `native` (set by the Blueprint), see [Google login](#google-login) |
 | Render | `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | Neon direct host, see above |
 | Render | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client; `prod` refuses to start without them |
 | Render | `LEDGER_ADMIN_EMAILS` | comma-separated admin emails; optional, empty means nobody is admin |
 | Render | `PORT` | set by Render (10000); `server.port` reads it |
 | Worker | `API_ORIGIN` | plain var in `wrangler.jsonc`, not a secret |
 
-The `prod` profile (`application-prod.yaml`) caps Hikari at 5 connections with `minimum-idle: 0`, a 60 s idle timeout and a 240 s max lifetime, so idle connections do not keep Neon awake or break across its suspend. The profile also sets `spring.main.lazy-initialization`, which cut startup in a 512 MB / 0.1 CPU container from about 185 s to about 155 s; the image's JVM flags (`MaxRAMPercentage=60`, SerialGC, `TieredStopAtLevel=1`, `-Xss512k`) keep it near 215 MiB. Expect a cold start of roughly 2.5 minutes on Render's free CPU, and the first request after it is fast. Render checks `/actuator/health/readiness`, which does not include the database. The session cookie is `Secure` in `prod`, and the backend sees the public host through the Worker's `X-Forwarded-*` headers.
+The `prod` profile (`application-prod.yaml`) caps Hikari at 5 connections with `minimum-idle: 0`, a 60 s idle timeout and a 240 s max lifetime, so idle connections do not keep Neon awake or break across its suspend. The profile also sets `spring.main.lazy-initialization`, which cut startup in a 512 MB / 0.1 CPU container from about 185 s to about 155 s; the image's JVM flags (`MaxRAMPercentage=60`, SerialGC, `TieredStopAtLevel=1`, `-Xss512k`) keep it near 215 MiB. Expect a cold start of roughly 2.5 minutes on Render's free CPU, and the first request after it is fast. Render checks `/actuator/health/readiness`, which does not include the database. The session cookie is `Secure` in `prod`, and the backend sees the public host through the `X-Forwarded-*` headers from Vercel or the Worker.
 
 ### Keep-warm cron
 
 Render's free service sleeps after 15 minutes without traffic and then takes minutes to boot on 0.1 CPU. The Worker's cron trigger (`*/10 * * * *`) requests `/actuator/health/liveness` on the backend. That endpoint never touches the database, so Neon still suspends when nobody uses the app. Keeping one instance up around the clock is about 744 h a month against Render's 750 free hours. Never point the cron at an endpoint that queries the database.
 
-Render's free tier caps outbound bandwidth at 5 GB a month. Static files come from Cloudflare, so only `/api` responses count against it.
+Render's free tier caps outbound bandwidth at 5 GB a month. Static files come from Vercel or Cloudflare, so only `/api` responses count against it.
 
 ### Rollback
 
 - Render: service → Events/Deploys → pick the previous deploy → Rollback.
+- Vercel: project → Deployments → pick the previous deployment → promote or roll back.
 - Cloudflare: Worker → Deployments → pick the previous version → Rollback.
-- Database migrations are not rolled back automatically; Flyway only moves forward.
+- Database migrations are not rolled back automatically; Flyway only moves forward. Back up Neon with `pg_dump -Fc` before deploying a new migration.
+- Neon dumps carry Neon-only `SET (pg_attver=...)` column options that stock PostgreSQL rejects. To restore elsewhere, turn the dump into SQL with `pg_restore -f -` and drop those lines before piping it to `psql`.
 
 ### Local checks
 
