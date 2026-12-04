@@ -42,7 +42,11 @@ class InvitesApi {
 
 	}
 
-	/** {@code images} holds each picture once, base64 encoded, however many mails use it. */
+	record PendingOutbox(LocalDate playDate, List<UUID> memberIds) {
+
+	}
+
+	/** {@code images} holds the single mail's inline pictures, base64 encoded. */
 	record Outbox(LocalDate playDate, List<Mail> mails, Map<String, String> images) {
 
 	}

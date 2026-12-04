@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -36,9 +37,17 @@ final class BadmintonInvitationArtwork {
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
     private static final BufferedImage SHUTTLECOCK = loadShuttlecock();
 
+    private static final ConcurrentHashMap<String, byte[]> POSTERS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ButtonKey, byte[]> BUTTONS = new ConcurrentHashMap<>();
+
     private BadmintonInvitationArtwork() {}
 
+    // Cached arrays are shared within this package and must be treated as read-only.
     static byte[] poster(String day) {
+        return POSTERS.computeIfAbsent(day, BadmintonInvitationArtwork::drawPoster);
+    }
+
+    private static byte[] drawPoster(String day) {
         return png(WIDTH, 470, graphics -> {
             rings(graphics, 927, 224, 56);
             graphics.setColor(new Color(33, 0, 6, 92));
@@ -83,6 +92,11 @@ final class BadmintonInvitationArtwork {
     }
 
     static byte[] button(String label, boolean primary) {
+        return BUTTONS.computeIfAbsent(new ButtonKey(label, primary),
+                (key) -> drawButton(key.label(), key.primary()));
+    }
+
+    private static byte[] drawButton(String label, boolean primary) {
         return png(600, 89, graphics -> {
             int[] x = primary ? new int[]{31, 597, 568, 3} : new int[]{3, 569, 597, 32};
             graphics.setColor(BLACK);
@@ -260,6 +274,8 @@ final class BadmintonInvitationArtwork {
             throw new UncheckedIOException("Could not render badminton artwork", exception);
         }
     }
+
+    private record ButtonKey(String label, boolean primary) {}
 
     private record Tile(TextLayout layout, Color ink, Color paper, int width, int angle) {}
 }

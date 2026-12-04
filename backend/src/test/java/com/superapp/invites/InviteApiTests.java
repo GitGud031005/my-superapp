@@ -14,8 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -144,8 +147,24 @@ class InviteApiTests {
 			.getContentAsString();
 	}
 
+	private String mailFor(String memberId) throws Exception {
+		return mvc.perform(get("/api/invites/outbox/{id}", memberId).header("X-Invite-Key", KEY))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+	}
+
+	private List<String> pendingIds() throws Exception {
+		return JsonPath.read(outbox(), "$.memberIds");
+	}
+
 	private List<String> addressees() throws Exception {
-		return JsonPath.read(outbox(), "$.mails[*].to");
+		List<String> addresses = new ArrayList<>();
+		for (String id : pendingIds()) {
+			addresses.add(JsonPath.read(mailFor(id), "$.mails[0].to"));
+		}
+		return addresses;
 	}
 
 	private ResultActions anonymousPost(String url, String json) throws Exception {
@@ -168,7 +187,7 @@ class InviteApiTests {
 	}
 
 	private String tokenForFirstMail() throws Exception {
-		return tokenIn(JsonPath.read(outbox(), "$.mails[0].text"));
+		return tokenIn(JsonPath.read(mailFor(pendingIds().getFirst()), "$.mails[0].text"));
 	}
 
 	private ResultActions answer(String token, boolean going) throws Exception {
@@ -179,6 +198,9 @@ class InviteApiTests {
 	void theScriptNeedsTheKey() throws Exception {
 		mvc.perform(get("/api/invites/outbox")).andExpect(status().isUnauthorized());
 		mvc.perform(get("/api/invites/outbox").header("X-Invite-Key", "wrong")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/invites/outbox/{id}", UUID.randomUUID())).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/invites/outbox/{id}", UUID.randomUUID()).header("X-Invite-Key", "wrong"))
+			.andExpect(status().isUnauthorized());
 		anonymousPost("/api/invites/outbox/sent", "{\"memberId\":\"%s\",\"playDate\":\"%s\"}".formatted(UUID.randomUUID(), SATURDAY))
 			.andExpect(status().isUnauthorized());
 		anonymousPost("/api/invites/preview", "{\"email\":\"an@example.com\"}").andExpect(status().isUnauthorized());
@@ -206,6 +228,12 @@ class InviteApiTests {
 		adminPut(ADMIN + "/schedule", schedule(true, " ", "19:00", "21:00", "")).andExpect(status().isBadRequest());
 		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "21:00", "19:00", "")).andExpect(status().isBadRequest());
 		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "19:00", "21:00", "javascript:alert(1)"))
+			.andExpect(status().isBadRequest());
+		adminPut(ADMIN + "/schedule", schedule(false, "Court A\\nCourt B", "19:00", "21:00", ""))
+			.andExpect(status().isBadRequest());
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "19:00", "21:00", "https:///missing-host"))
+			.andExpect(status().isBadRequest());
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "19:00", "21:00", "https://example.com/%"))
 			.andExpect(status().isBadRequest());
 	}
 
@@ -249,8 +277,10 @@ class InviteApiTests {
 		String an = recipient("An", "an@example.com");
 		String binh = recipient("Binh", "binh@example.com");
 
-		answer(tokenForFirstMail(), false).andExpect(status().isOk());
+		answer(tokenIn(JsonPath.read(mailFor(an), "$.mails[0].text")), false).andExpect(status().isOk());
 		assertThat(addressees()).containsExactly("binh@example.com");
+		assertThat(JsonPath.<List<?>>read(mailFor(an), "$.mails")).isEmpty();
+		assertThat(JsonPath.<Map<?, ?>>read(mailFor(an), "$.images")).isEmpty();
 
 		receives(binh, false).andExpect(status().isOk());
 		assertThat(addressees()).isEmpty();
@@ -258,19 +288,59 @@ class InviteApiTests {
 	}
 
 	@Test
-	void fillsTheMailAndEscapesNames() throws Exception {
-		enable();
-		recipient("<b>An</b>", "an@example.com");
-
-		String outbox = outbox();
+	void fillsTheMailAndEscapesTheVenue() throws Exception {
+		adminPut(ADMIN + "/schedule", schedule(true, "Court <b>A</b> & B", "19:00", "21:00", ""))
+			.andExpect(status().isOk());
+		String id = recipient("<b>An</b>", "an@example.com");
+		String outbox = mailFor(id);
 		String html = JsonPath.read(outbox, "$.mails[0].html");
 		String text = JsonPath.read(outbox, "$.mails[0].text");
 
 		assertThat(JsonPath.<String>read(outbox, "$.mails[0].subject")).isEqualTo("🏸 <b>An</b> ơi, nhận kèo cầu thứ Bảy?");
-		assertThat(html).contains("&lt;b&gt;An&lt;/b&gt;", "Thứ Bảy · 05/12", "19:00–21:00", "Court A",
-				"https://app.example.com/ledger/rsvp#t=", "https://www.google.com/maps/search/?api=1&amp;query=Court+A")
-			.doesNotContain("<b>An</b>", "{{");
-		assertThat(text).contains("<b>An</b>").doesNotContain("{{");
+		assertThat(html).contains("Court &lt;b&gt;A&lt;/b&gt; &amp; B", "Thứ Bảy · 05/12", "19:00–21:00",
+				"https://app.example.com/ledger/rsvp#t=",
+				"https://www.google.com/maps/search/?api=1&amp;query=Court+%3Cb%3EA%3C%2Fb%3E+%26+B")
+			.doesNotContain("<b>An</b>", "&lt;b&gt;An&lt;/b&gt;", "{{");
+		assertThat(text).contains("<b>An</b>", "Court <b>A</b> & B").doesNotContain("{{");
+
+		Map<String, String> inline = JsonPath.read(outbox, "$.mails[0].inline");
+		Map<String, String> images = JsonPath.read(outbox, "$.images");
+		var contentIds = Pattern.compile("cid:([a-z-]+)").matcher(html).results()
+			.map(MatchResult::group).map((cid) -> cid.substring(4)).toList();
+		assertThat(contentIds).hasSize(4).containsExactlyInAnyOrderElementsOf(inline.keySet());
+		assertThat(images.keySet()).containsExactlyInAnyOrderElementsOf(inline.values());
+		assertThat(images.values()).allSatisfy((data) -> assertThat(data).startsWith("iVBORw0KGgo"));
+	}
+
+	@Test
+	void thePendingListContainsIdsAndNoMailContent() throws Exception {
+		enable();
+		String id = recipient("An", "an@example.com");
+
+		mvc.perform(get("/api/invites/outbox").header("X-Invite-Key", KEY))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.playDate").value(SATURDAY))
+			.andExpect(jsonPath("$.memberIds[0]").value(id))
+			.andExpect(jsonPath("$.mails").doesNotExist())
+			.andExpect(jsonPath("$.images").doesNotExist());
+	}
+
+	@Test
+	void theSameLetterIsUsedForTheNextDaysReminder() throws Exception {
+		enable();
+		String id = recipient("An", "an@example.com");
+		var first = JsonPath.<String>read(mailFor(id), "$.images['badminton-challenge']");
+		markSent(id);
+		assertThat(JsonPath.<List<?>>read(mailFor(id), "$.mails")).isEmpty();
+
+		today(FRIDAY);
+		assertThat(JsonPath.<String>read(mailFor(id), "$.images['badminton-challenge']")).isEqualTo(first);
+	}
+
+	@Test
+	void aPreviewNeedsAVenue() throws Exception {
+		scriptPost("/api/invites/preview", "{\"email\":\"an@example.com\"}").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("Write where you play first."));
 	}
 
 	@Test

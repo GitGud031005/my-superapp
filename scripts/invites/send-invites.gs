@@ -6,18 +6,23 @@
  */
 
 function sendInvites() {
-  const outbox = call_('get', '/api/invites/outbox');
+  const pending = call_('get', '/api/invites/outbox');
+  let sent = 0;
   let failed = 0;
-  outbox.mails.forEach((mail) => {
+  for (const memberId of pending.memberIds) {
     try {
+      const outbox = call_('get', `/api/invites/outbox/${encodeURIComponent(memberId)}`);
+      const mail = outbox.mails[0];
+      if (!mail) continue;
       send_(mail, outbox.images);
       call_('post', '/api/invites/outbox/sent', { memberId: mail.memberId, playDate: outbox.playDate });
+      sent += 1;
     } catch (error) {
       failed += 1;
-      console.error(`Member ${mail.memberId}: ${error.message}`);
+      console.error(`Member ${memberId}: ${error.message}`);
     }
-  });
-  console.log(`Sent ${outbox.mails.length - failed} of ${outbox.mails.length}`);
+  }
+  console.log(`Sent ${sent} of ${pending.memberIds.length}`);
   // A failed run makes Apps Script mail you about it.
   if (failed) throw new Error(`${failed} invitation(s) failed`);
 }

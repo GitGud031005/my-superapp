@@ -120,7 +120,7 @@ Where the variable lives: `.env` locally (the backend and the compose `backend` 
 
 ## Badminton invitations
 
-The admin sets a weekly session under **Badminton** and chooses who gets mail. A Google Apps Script sends the mail from the admin's Gmail, once a day to whoever has not answered, and each mail has personal "going" and "not going" links that work without signing in. It needs `INVITE_SECRET` on the backend. Setup, the key, and how to change the mail's design: [scripts/invites/README.md](scripts/invites/README.md).
+The admin sets a weekly session under **Badminton** and chooses who gets mail. A Google Apps Script sends the mail from the admin's Gmail, once a day to whoever has not answered, and each mail has personal "going" and "not going" links that work without signing in. It needs `INVITE_SECRET` on the backend. The Phantom Troupe mail design is rendered by `com.superapp.badminton`. Setup and design details: [scripts/invites/README.md](scripts/invites/README.md).
 
 ## Containers
 

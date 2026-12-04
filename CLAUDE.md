@@ -7,7 +7,7 @@ Personal superapp: a neutral shell that hosts feature modules. The first module 
 - `apps/web` (`@superapp/web`): Vite + React + TS shell, neutral styling. Routes: `/` lists modules, `/ledger/*` lazy-loads `@superapp/phantom-ledger-web`
 - `modules/phantom-ledger/web` (`@superapp/phantom-ledger-web`): the module UI, the only consumer of the design system. Exports its source (`src/index.tsx`); the shell bundles it
 - `packages/p5r-ds` (`@superapp/p5r-ds`): Persona 5 Royal design system
-- `backend/`: Spring Boot modular monolith, Java 21, Maven, Spring Modulith, Flyway, Postgres. Base package `com.superapp`; each module is a subpackage (`ledger`, `identity`, `invites`, `shared`) with a `package-info.java`
+- `backend/`: Spring Boot modular monolith, Java 21, Maven, Spring Modulith, Flyway, Postgres. Base package `com.superapp`; each module is a subpackage (`ledger`, `identity`, `invites`, `badminton`, `shared`) with a `package-info.java`
 - `infra/compose.yaml`: local Postgres, read by Spring's docker-compose support. `backend` and `web` services sit behind `--profile full`, so dev only starts Postgres
 - `infra/k8s/`: kustomize `base/` plus `overlays/minikube/` (adds Postgres; `secrets.env` is gitignored, copy from `secrets.env.example`)
 - `backend/Dockerfile` (context `backend/`) and `apps/web/Dockerfile` (context repo root, nginx template in `apps/web/nginx/`)
@@ -80,15 +80,15 @@ Backend module `com.superapp.ledger` (Flyway `V3__create_ledger.sql`, schema `le
 
 ## Badminton invitations
 
-Backend module `com.superapp.invites` (`V8__create_invites.sql`, schema `invites`), UI `BadmintonInvites.tsx` and `RsvpPage.tsx`. Setup and the mail template contract are in `scripts/invites/README.md`.
+Backend module `com.superapp.invites` (`V8__create_invites.sql`, schema `invites`), UI `BadmintonInvites.tsx` and `RsvpPage.tsx`. Setup and the mail design are in `scripts/invites/README.md`.
 
 - The admin dialog has three DS `Tabs`: schedule, attendance (going, not going, no answer) and recipients. All panels stay mounted and are only hidden, so unsaved schedule edits survive a tab switch. The tab row sets the dialog width and the schedule panel its height; the other two panels scroll inside it, so the schedule must stay the first tab. At 480px and below the dialog is full height and the body scrolls instead.
-- Mail is sent by Google Apps Script (`scripts/invites/send-invites.gs`) from the admin's Gmail: it pulls `GET /api/invites/outbox`, sends, and acks each mail. The backend sends no SMTP and has no timer.
+- Mail is sent by Google Apps Script (`scripts/invites/send-invites.gs`) from the admin's Gmail: it lists due member IDs with `GET /api/invites/outbox`, fetches each mail with `GET /api/invites/outbox/{memberId}`, then sends and acks each mail. The backend sends no SMTP and has no timer.
 - From the send day to the play day (Asia/Ho_Chi_Minh), switched-on members with an email who have not answered get one mail a day.
 - `/api/invites/**` has its own stateless filter chain (`InvitesConfig`): no session, no CSRF. Authority is the `X-Invite-Key` header (script) or the HMAC-signed token (links), both from `INVITE_SECRET`. The controller checks them **before** calling the service, so strangers never open a transaction. These links are the one approved exception to "anonymous requests do not touch the DB".
 - `/ledger/rsvp#t=<token>&a=yes|no` needs no sign-in and records nothing until a button is pressed, so mail scanners cannot answer.
 - Member names and emails come from the public `com.superapp.ledger.MemberDirectory`, never from ledger tables. Admin endpoints live under `/api/ledger/admin/badminton`, which is what protects them.
-- The mail template is `backend/src/main/resources/invites/` (currently a plain placeholder).
+- `com.superapp.badminton` renders the mail and its inline PNGs after the invite service transaction closes. Member ID and play date derive the challenge letter, so daily reminders use the same copy. Shared artwork is cached on demand.
 
 ## Persona 5 Royal rule
 

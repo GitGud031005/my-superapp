@@ -1,7 +1,7 @@
 # Badminton invitations
 
 The backend (`com.superapp.invites`) decides who gets a mail today and builds it. `send-invites.gs` runs in Google Apps
-Script and sends it from your own Gmail (free accounts: about 100 recipients a day). The backend never talks to a mail server.
+Script and sends it from your own Gmail.
 
 From the send day until the play day, each switched-on member who has not answered gets one mail a day.
 
@@ -29,21 +29,20 @@ Changing the key breaks the links in mails already sent. So does moving the play
 member's email does not revoke a link already sent to the wrong address; changing the key does. To stop sending, switch
 invites off in the app.
 
-## Mail template
+## Mail design
 
-Files in `backend/src/main/resources/invites/`. A change takes effect when the backend is deployed.
+The Phantom Troupe design lives in `com.superapp.badminton` under `backend/src/main/java/`. Edit
+`BadmintonInvitationEmail.java` for the HTML and plain-text copy, `BadmintonInvitationArtwork.java` for the inline PNGs,
+and `ChallengeCopy.java` for the challenge letter options. The poster follows the scheduled weekday. The member ID
+and play date determine the letter, so retries and reminders for that session use the same copy.
 
-- `email.html`: the mail. `email.txt`: the plain-text copy; keep both in step.
-- `images/*.png`: attached to the mail. Refer to `images/banner.png` as `<img src="cid:banner">`.
-- `images/letter-1.png`, `letter-2.png`, ...: alternatives. `<img src="cid:letter">` shows one at random in each mail.
-- Placeholders: `{{name}}` `{{weekday}}` (Thứ Bảy) `{{date}}` (05/12) `{{time}}` (19:00–21:00) `{{startTime}}` `{{endTime}}`
-  `{{venue}}` `{{mapUrl}}` `{{yesUrl}}` `{{noUrl}}`
-- The subject is set in `InviteMail.java`: `🏸 {name} ơi, nhận kèo cầu thứ Bảy?`
+Apps Script lists due members via `GET /api/invites/outbox`, then fetches one rendered message at a time via
+`GET /api/invites/outbox/{memberId}`. It skips members who are no longer due, sends each message with its own inline
+images, and records successful sends with `POST /api/invites/outbox/sent`.
 
-Gmail removes much of what browsers allow:
+## Limits
 
-- Table layout and inline `style` attributes only. No `transform`, `position`, flex, grid, web fonts, SVG or scripts.
-- Tilted or cut-out lettering and drawn art must be PNG images, with `width` set and `alt` text that says the same thing.
-- The play day is a setting. Text that depends on it must use `{{weekday}}`, not be drawn into an image.
-- Keep the HTML under 100 KB (Gmail clips longer mail) and each image around 200 KB or less.
-- Original art only: the repository is public and game assets must never be committed.
+- The [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) allow six minutes per
+  execution and 100 email recipients per day on a consumer Gmail account.
+- At an estimated 6–8 seconds per member, plan for roughly 40 members per run. Cold starts and retries can reduce that.
+- The challenge PNG is about 290 KB, above the 200 KB per-image design guideline. A smaller render is an option if needed.

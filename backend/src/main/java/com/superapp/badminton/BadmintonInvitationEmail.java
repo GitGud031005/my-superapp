@@ -8,7 +8,7 @@ import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.SplittableRandom;
 
 /** Renders the Phantom Troupe invitation for a caller to send as a multipart email. */
 public final class BadmintonInvitationEmail {
@@ -52,13 +52,22 @@ public final class BadmintonInvitationEmail {
         }
     }
 
-    public record InlineImage(String contentId, byte[] png) {}
+    public record InlineImage(String contentId, byte[] png) {
+        public InlineImage {
+            png = png.clone();
+        }
+
+        @Override
+        public byte[] png() {
+            return png.clone();
+        }
+    }
 
     public record Rendered(String subject, String plainText, String html, List<InlineImage> inlineImages) {}
 
-    /** Select once per invitation so retries and reminders can reuse the same letter. */
-    public static Challenge randomChallenge() {
-        var random = ThreadLocalRandom.current();
+    /** Reuse an invitation's seed to keep the same letter in retries and reminders. */
+    public static Challenge challengeFor(long seed) {
+        var random = new SplittableRandom(seed);
         return new Challenge(
                 ChallengeCopy.OPENINGS.get(random.nextInt(ChallengeCopy.OPENINGS.size())),
                 ChallengeCopy.BODIES.get(random.nextInt(ChallengeCopy.BODIES.size())),

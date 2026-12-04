@@ -1,5 +1,6 @@
 package com.superapp.invites;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -7,6 +8,7 @@ import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -15,8 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.superapp.invites.InviteTokens.Link;
-import com.superapp.invites.InvitesApi.Mail;
-import com.superapp.invites.InvitesApi.Outbox;
+import com.superapp.invites.InvitesApi.PendingOutbox;
 import com.superapp.invites.InvitesApi.Overview;
 import com.superapp.invites.InvitesApi.Person;
 import com.superapp.invites.InvitesApi.Rsvp;
@@ -38,15 +39,12 @@ class InvitesService {
 
 	private final InviteTokens tokens;
 
-	private final InviteMail mail;
-
 	private final Clock clock;
 
-	InvitesService(InvitesRepository repository, MemberDirectory directory, InviteTokens tokens, InviteMail mail, Clock clock) {
+	InvitesService(InvitesRepository repository, MemberDirectory directory, InviteTokens tokens, Clock clock) {
 		this.repository = repository;
 		this.directory = directory;
 		this.tokens = tokens;
-		this.mail = mail;
 		this.clock = clock;
 	}
 
@@ -66,6 +64,12 @@ class InvitesService {
 	}
 
 	Overview save(Schedule schedule) {
+		if (schedule.venue().codePoints().anyMatch(Character::isISOControl)) {
+			throw new InviteException(HttpStatus.BAD_REQUEST, "The venue must not contain control characters.");
+		}
+		if (!schedule.mapUrl().isEmpty()) {
+			validateMapUrl(schedule.mapUrl());
+		}
 		Schedule cleaned = new Schedule(schedule.enabled(), schedule.playDay(), schedule.startTime(), schedule.endTime(),
 				schedule.venue().strip(), schedule.mapUrl(), schedule.sendDay());
 		if (cleaned.enabled() && cleaned.venue().isEmpty()) {
@@ -92,28 +96,53 @@ class InvitesService {
 		return overview();
 	}
 
-	/** From the send day until the play day, whoever has not answered gets one mail a day. */
+	record MailRequest(Contact contact, Schedule schedule, LocalDate playDate) {
+
+	}
+
+	record PendingMail(LocalDate playDate, Optional<MailRequest> request) {
+
+	}
+
+	private record DueInvitations(Schedule schedule, LocalDate playDate, List<Contact> contacts) {
+
+	}
+
 	@Transactional(readOnly = true)
-	Outbox outbox() {
+	PendingOutbox outbox() {
+		DueInvitations due = dueInvitations();
+		return new PendingOutbox(due.playDate(), due.contacts().stream().map(Contact::id).toList());
+	}
+
+	@Transactional(readOnly = true)
+	PendingMail outboxMail(UUID memberId) {
+		DueInvitations due = dueInvitations();
+		var request = due.contacts().stream()
+			.filter((contact) -> contact.id().equals(memberId))
+			.findFirst()
+			.map((contact) -> new MailRequest(contact, due.schedule(), due.playDate()));
+		return new PendingMail(due.playDate(), request);
+	}
+
+	/** From the send day until the play day, whoever has not answered gets one mail a day. */
+	private DueInvitations dueInvitations() {
 		Schedule schedule = schedule();
 		LocalDate today = today();
-		LocalDate playDate = nextPlayDate(schedule);
+		LocalDate playDate = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.of(schedule.playDay())));
 		LocalDate firstSend = playDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.of(schedule.sendDay())));
 		if (!schedule.enabled() || today.isBefore(firstSend)) {
-			return new Outbox(playDate, List.of(), Map.of());
+			return new DueInvitations(schedule, playDate, List.of());
 		}
 		Set<UUID> recipients = repository.recipientIds();
 		Map<UUID, Invitation> invitations = repository.invitations(playDate);
-		List<Mail> mails = directory.contacts()
-			.stream()
+		var contacts = directory.contacts().stream()
 			.filter((contact) -> contact.email() != null && recipients.contains(contact.id()))
 			.filter((contact) -> {
 				Invitation invitation = invitations.get(contact.id());
 				return invitation == null || (invitation.going() == null && !today.equals(invitation.lastSentOn()));
 			})
-			.map((contact) -> render(contact, schedule, playDate))
 			.toList();
-		return new Outbox(playDate, mails, mails.isEmpty() ? Map.of() : mail.images());
+		return new DueInvitations(schedule, playDate, contacts);
 	}
 
 	/**
@@ -121,15 +150,17 @@ class InvitesService {
 	 * otherwise they lead to the "link not valid" page.
 	 */
 	@Transactional(readOnly = true)
-	Outbox preview(String email) {
+	MailRequest preview(String email) {
 		Schedule schedule = schedule();
+		if (schedule.venue().isBlank()) {
+			throw new InviteException(HttpStatus.BAD_REQUEST, "Write where you play first.");
+		}
 		Contact contact = directory.contacts()
 			.stream()
 			.filter((candidate) -> email.strip().equalsIgnoreCase(candidate.email()))
 			.findFirst()
 			.orElseGet(() -> new Contact(new UUID(0, 0), "bạn", email.strip()));
-		LocalDate playDate = nextPlayDate(schedule);
-		return new Outbox(playDate, List.of(render(contact, schedule, playDate)), mail.images());
+		return new MailRequest(contact, schedule, nextPlayDate(schedule));
 	}
 
 	void markSent(UUID memberId, LocalDate playDate) {
@@ -156,8 +187,17 @@ class InvitesService {
 		return lookup(link);
 	}
 
-	private Mail render(Contact contact, Schedule schedule, LocalDate playDate) {
-		return mail.render(contact, schedule, playDate, tokens.sign(new Link(contact.id(), playDate)));
+	private static void validateMapUrl(String mapUrl) {
+		URI uri;
+		try {
+			uri = URI.create(mapUrl);
+		}
+		catch (IllegalArgumentException ex) {
+			throw new InviteException(HttpStatus.BAD_REQUEST, "Write a valid HTTPS map link.");
+		}
+		if (!"https".equals(uri.getScheme()) || uri.getHost() == null) {
+			throw new InviteException(HttpStatus.BAD_REQUEST, "Write a valid HTTPS map link.");
+		}
 	}
 
 	private Contact contact(UUID memberId) {
