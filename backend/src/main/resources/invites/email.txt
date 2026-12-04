@@ -1,0 +1,9 @@
+{{name}} ơi,
+
+Kèo cầu lông {{weekday}} · {{date}}, {{time}}
+tại {{venue}} {{mapUrl}}
+
+Đi: {{yesUrl}}
+Không đi: {{noUrl}}
+
+Thư này sẽ quay lại vào ngày mai cho đến khi bạn trả lời.

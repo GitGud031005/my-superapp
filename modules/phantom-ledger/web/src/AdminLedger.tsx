@@ -1,6 +1,8 @@
 import { AwardToast, Button, Dialog, Panel } from '@superapp/p5r-ds';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { listMembers, type Expense, type ExpenseFilters, type Line, type Member, type Mine, type PaymentDirection } from './api';
+import { BadmintonInvites } from './BadmintonInvites';
 import { Hero } from './Chrome';
 import { DebtTable, type DebtRow } from './DebtTable';
 import { ExpensesList } from './ExpensesList';
@@ -23,6 +25,7 @@ type Modal =
   | { kind: 'payment'; member: Member; direction: PaymentDirection; payment?: Line; returnTo?: Modal }
   | { kind: 'history'; memberId: string }
   | { kind: 'expenses' }
+  | { kind: 'badminton' }
   | { kind: 'mine' };
 
 function modalKey(modal: Modal | null): string | null {
@@ -51,7 +54,7 @@ function Stat({ label, index, children }: { label: string; index: number; childr
   );
 }
 
-export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshMine: () => void }) {
+export function AdminLedger({ mine, refreshMine, topBarSlot }: { mine: Mine | null; refreshMine: () => void; topBarSlot?: HTMLElement | null }) {
   const t = useT();
   const { load, stale, reload, refresh } = useLoad(listMembers);
   const [modal, setModalState] = useState<Modal | null>(null);
@@ -200,6 +203,8 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
             />
           ),
         };
+      case 'badminton':
+        return { title: t.badminton.title, body: <BadmintonInvites /> };
       case 'mine':
         return { title: t.friend.myLedger, body: mine && <MyLedger mine={mine} /> };
     }
@@ -308,6 +313,14 @@ export function AdminLedger({ mine, refreshMine }: { mine: Mine | null; refreshM
           );
         }}
       </Loaded>
+
+      {topBarSlot &&
+        createPortal(
+          <Button variant="dark" size="sm" className="phantom-ledger__invites" onClick={(event) => open({ kind: 'badminton' }, event.currentTarget)}>
+            {t.badminton.open}
+          </Button>,
+          topBarSlot,
+        )}
 
       <Dialog open={modal !== null} title={dialog?.title ?? ''} onClose={close} closeLabel={t.close}>
         <div ref={body}>{dialog?.body}</div>

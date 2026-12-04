@@ -38,6 +38,10 @@ spring:
 ledger:
   admin-emails: ${LEDGER_ADMIN_EMAILS:}
 
+invites:
+  secret: ${INVITE_SECRET:}
+  public-url: ${INVITE_PUBLIC_URL:http://localhost:5173}
+
 management:
   endpoint:
     health:

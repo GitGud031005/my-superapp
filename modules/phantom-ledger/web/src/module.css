@@ -196,6 +196,7 @@
 
 .phantom-ledger__topbar-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3) var(--space-4);
   max-inline-size: var(--container-max);
@@ -230,6 +231,28 @@
 
 .phantom-ledger__signed-in > strong {
   font-size: var(--text-body-sm);
+}
+
+/* One unit, so the language switch never wraps away from the button beside it. */
+.phantom-ledger__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-inline-start: auto;
+}
+
+.phantom-ledger__topbar-actions {
+  margin-inline-end: var(--space-3);
+}
+
+.phantom-ledger__topbar-actions:empty {
+  display: none;
+}
+
+.p5r-btn.phantom-ledger__invites {
+  min-block-size: 44px;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
 }
 
 .p5r-btn.phantom-ledger__sign-out {
@@ -311,14 +334,9 @@
   }
 }
 
-@media (max-width: 560px) {
-  .phantom-ledger__topbar-inner {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
+@media (max-width: 800px) {
   .phantom-ledger__account {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
     max-inline-size: none;
   }
 }
@@ -505,6 +523,37 @@
 .phantom-ledger .p5r-dialog[open] {
   display: flex;
   flex-direction: column;
+}
+
+/* The tab row alone sets the width and the schedule form alone sets the height, so neither changes with the tab. */
+.phantom-ledger .p5r-dialog:has(.phantom-ledger__invite-popup) {
+  inline-size: fit-content;
+  max-inline-size: calc(100vw - var(--space-6));
+}
+
+.phantom-ledger__invite-popup > .phantom-ledger__stack > :not(.p5r-tabs) {
+  contain: inline-size;
+}
+
+.phantom-ledger__invite-panels {
+  position: relative;
+}
+
+.phantom-ledger__invite-panels > section:first-child[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.phantom-ledger__invite-panels > section:not(:first-child) {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.phantom-ledger__invite-panels > section:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
 }
 
 .phantom-ledger .p5r-dialog__head {
@@ -1268,6 +1317,123 @@
   grid-column: 1 / -1;
 }
 
+/* ---------- badminton invites ---------- */
+
+.phantom-ledger__schedule {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.phantom-ledger__schedule > * {
+  min-inline-size: 0;
+}
+
+.phantom-ledger__schedule-wide {
+  grid-column: 1 / -1;
+}
+
+.phantom-ledger__schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* The groups share whatever height the schedule form leaves; a long group takes more and the panel scrolls. */
+.phantom-ledger__attendance-view,
+.phantom-ledger__attendance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.phantom-ledger__attendance-view {
+  min-block-size: 100%;
+}
+
+.phantom-ledger__attendance {
+  flex: 1 0 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phantom-ledger__attendance > li {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  background: var(--surface-hover-dark);
+}
+
+.phantom-ledger__attendance h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--accent-primary);
+  color: var(--text-on-red);
+  font: var(--text-label) / var(--leading-snug) var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.phantom-ledger__attendance-count {
+  font-size: var(--text-heading-md);
+  line-height: 1;
+}
+
+.phantom-ledger__attendance ul {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  list-style: none;
+}
+
+.phantom-ledger__attendance ul li {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.phantom-ledger__attendance p {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-muted-on-dark);
+}
+
+.phantom-ledger__email {
+  overflow-wrap: anywhere;
+}
+
+.phantom-ledger__answers {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.phantom-ledger__answers dt {
+  color: var(--text-red-on-dark);
+  font: var(--text-label) / var(--leading-snug) var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.phantom-ledger__answers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- motion: tokens only, all of it off for reduced motion ---------- */
 
 @keyframes phantom-ledger-slide {
@@ -1291,6 +1457,24 @@
 
   .phantom-ledger__hero-slab {
     padding-inline: var(--space-5);
+  }
+
+  .phantom-ledger__schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The form is taller than a phone: scroll the dialog body once instead of a list inside it. */
+  .phantom-ledger .p5r-dialog:has(.phantom-ledger__invite-popup) {
+    block-size: calc(100dvh - var(--space-6));
+  }
+
+  .phantom-ledger__invite-panels > section:first-child[hidden] {
+    display: none;
+  }
+
+  .phantom-ledger__invite-panels > section:not(:first-child) {
+    position: static;
+    overflow: visible;
   }
 
   .phantom-ledger__stats {

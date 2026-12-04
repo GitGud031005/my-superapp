@@ -6,6 +6,7 @@ import { Backdrop, Hero, TopBar } from './Chrome';
 import { I18nProvider } from './I18nProvider';
 import { useT } from './i18nContext';
 import { Ledger } from './Ledger';
+import { RsvpPage } from './RsvpPage';
 import './module.css';
 
 type Session = { status: 'loading' } | { status: 'error' } | { status: 'signed-out' } | { status: 'signed-in'; me: Me };
@@ -16,6 +17,7 @@ function Module() {
   const [signOutFailed, setSignOutFailed] = useState(false);
 
   const [attempt, setAttempt] = useState(0);
+  const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -55,7 +57,8 @@ function Module() {
         {t.skipToContent}
       </a>
       <Backdrop />
-      <TopBar name={session.status === 'signed-in' ? session.me.name : undefined} onSignOut={() => void handleSignOut()} />
+      <TopBar name={session.status === 'signed-in' ? session.me.name : undefined} onSignOut={() => void handleSignOut()}
+        actionsRef={setTopBarSlot} />
       <div id="ledger-content" tabIndex={-1} className="phantom-ledger__page">
         {session.status !== 'signed-in' && <Hero />}
         {session.status === 'loading' && (
@@ -94,7 +97,7 @@ function Module() {
                 {t.session.signOutFailed}
               </p>
             )}
-            <Ledger email={session.me.email} />
+            <Ledger email={session.me.email} topBarSlot={topBarSlot} />
           </>
         )}
       </div>
@@ -103,9 +106,11 @@ function Module() {
 }
 
 export default function PhantomLedgerModule() {
+  // The link in an invitation mail works without signing in, so it must not go through the session check.
+  const rsvp = window.location.pathname.replace(/\/+$/, '') === '/ledger/rsvp';
   return (
     <I18nProvider className="p5r-scope p5r-viewport-scrollbar phantom-ledger">
-      <Module />
+      {rsvp ? <RsvpPage /> : <Module />}
     </I18nProvider>
   );
 }

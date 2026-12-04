@@ -1,0 +1,340 @@
+package com.superapp.invites;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import jakarta.servlet.http.Cookie;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import com.jayway.jsonpath.JsonPath;
+import com.superapp.TestcontainersConfiguration;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = { "ledger.admin-emails=boss@example.com", "invites.secret=" + InviteApiTests.KEY,
+		"invites.public-url=https://app.example.com/" })
+@AutoConfigureMockMvc
+class InviteApiTests {
+
+	static final String KEY = "test-secret-0123456789-0123456789";
+
+	private static final String ADMIN = "/api/ledger/admin/badminton";
+
+	private static final String WEDNESDAY = "2026-12-02";
+
+	private static final String THURSDAY = "2026-12-03";
+
+	private static final String FRIDAY = "2026-12-04";
+
+	private static final String SATURDAY = "2026-12-05";
+
+	private static final String SUNDAY = "2026-12-06";
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@MockitoBean
+	Clock clock;
+
+	@BeforeEach
+	void clean() {
+		jdbc.sql("DELETE FROM invites.schedule").update();
+		jdbc.sql("DELETE FROM ledger.payment").update();
+		jdbc.sql("DELETE FROM ledger.expense").update();
+		jdbc.sql("DELETE FROM ledger.member").update();
+		jdbc.sql("DELETE FROM identity.spring_session").update();
+		today(THURSDAY);
+	}
+
+	private void today(String date) {
+		ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+		when(clock.getZone()).thenReturn(zone);
+		when(clock.instant()).thenReturn(LocalDate.parse(date).atTime(8, 0).atZone(zone).toInstant());
+	}
+
+	private static RequestPostProcessor user(String email) {
+		return oauth2Login().attributes((attributes) -> {
+			attributes.put("sub", "sub-" + email);
+			attributes.put("email", email);
+			attributes.put("email_verified", true);
+		});
+	}
+
+	private ResultActions adminPut(String url, String json) throws Exception {
+		String csrf = mvc.perform(get("/api/ledger/me").with(user("boss@example.com")))
+			.andReturn()
+			.getResponse()
+			.getCookie("XSRF-TOKEN")
+			.getValue();
+		return mvc.perform(put(url).with(user("boss@example.com"))
+			.cookie(new Cookie("XSRF-TOKEN", csrf))
+			.header("X-XSRF-TOKEN", csrf)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	private ResultActions adminGet() throws Exception {
+		return mvc.perform(get(ADMIN).with(user("boss@example.com")));
+	}
+
+	private static String schedule(boolean enabled, String venue, String start, String end, String mapUrl) {
+		return """
+				{"enabled":%s,"playDay":6,"startTime":"%s","endTime":"%s","venue":"%s","mapUrl":"%s","sendDay":4}
+				""".formatted(enabled, start, end, venue, mapUrl);
+	}
+
+	private void enable() throws Exception {
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "19:00", "21:00", "")).andExpect(status().isOk());
+	}
+
+	private String member(String name, String email) {
+		return jdbc.sql("INSERT INTO ledger.member (name, email) VALUES (:name, :email) RETURNING id")
+			.param("name", name)
+			.param("email", email)
+			.query(UUID.class)
+			.single()
+			.toString();
+	}
+
+	private String recipient(String name, String email) throws Exception {
+		String id = member(name, email);
+		receives(id, true).andExpect(status().isOk());
+		return id;
+	}
+
+	private ResultActions receives(String id, boolean receives) throws Exception {
+		return adminPut(ADMIN + "/members/" + id, "{\"receives\":" + receives + "}");
+	}
+
+	private String outbox() throws Exception {
+		return mvc.perform(get("/api/invites/outbox").header("X-Invite-Key", KEY))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+	}
+
+	private List<String> addressees() throws Exception {
+		return JsonPath.read(outbox(), "$.mails[*].to");
+	}
+
+	private ResultActions anonymousPost(String url, String json) throws Exception {
+		return mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(json));
+	}
+
+	private ResultActions scriptPost(String url, String json) throws Exception {
+		return mvc.perform(post(url).header("X-Invite-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(json));
+	}
+
+	private void markSent(String id) throws Exception {
+		scriptPost("/api/invites/outbox/sent", "{\"memberId\":\"%s\",\"playDate\":\"%s\"}".formatted(id, SATURDAY))
+			.andExpect(status().isNoContent());
+	}
+
+	private static String tokenIn(String mailText) {
+		Matcher matcher = Pattern.compile("#t=([A-Za-z0-9_.-]+)&a=yes").matcher(mailText);
+		assertThat(matcher.find()).isTrue();
+		return matcher.group(1);
+	}
+
+	private String tokenForFirstMail() throws Exception {
+		return tokenIn(JsonPath.read(outbox(), "$.mails[0].text"));
+	}
+
+	private ResultActions answer(String token, boolean going) throws Exception {
+		return anonymousPost("/api/invites/rsvp", "{\"token\":\"%s\",\"going\":%s}".formatted(token, going));
+	}
+
+	@Test
+	void theScriptNeedsTheKey() throws Exception {
+		mvc.perform(get("/api/invites/outbox")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/invites/outbox").header("X-Invite-Key", "wrong")).andExpect(status().isUnauthorized());
+		anonymousPost("/api/invites/outbox/sent", "{\"memberId\":\"%s\",\"playDate\":\"%s\"}".formatted(UUID.randomUUID(), SATURDAY))
+			.andExpect(status().isUnauthorized());
+		anonymousPost("/api/invites/preview", "{\"email\":\"an@example.com\"}").andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void onlyTheAdminSeesAndChangesTheSchedule() throws Exception {
+		mvc.perform(get(ADMIN)).andExpect(status().isUnauthorized());
+		mvc.perform(get(ADMIN).with(user("friend@example.com"))).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void startsSwitchedOffAndSendsNothing() throws Exception {
+		recipient("An", "an@example.com");
+
+		adminGet().andExpect(jsonPath("$.configured").value(true))
+			.andExpect(jsonPath("$.schedule.enabled").value(false))
+			.andExpect(jsonPath("$.schedule.startTime").value("19:00"))
+			.andExpect(jsonPath("$.playDate").value(SATURDAY));
+		assertThat(addressees()).isEmpty();
+	}
+
+	@Test
+	void rejectsAScheduleThatWouldMakeABrokenMail() throws Exception {
+		adminPut(ADMIN + "/schedule", schedule(true, " ", "19:00", "21:00", "")).andExpect(status().isBadRequest());
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "21:00", "19:00", "")).andExpect(status().isBadRequest());
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "19:00", "21:00", "javascript:alert(1)"))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void onlyMembersWithAnEmailCanReceive() throws Exception {
+		String id = member("An", null);
+
+		receives(id, true).andExpect(status().isBadRequest());
+		receives(UUID.randomUUID().toString(), true).andExpect(status().isNotFound());
+		adminGet().andExpect(jsonPath("$.members[0].email").value(nullValue()))
+			.andExpect(jsonPath("$.members[0].receives").value(false));
+	}
+
+	@Test
+	void sendsOnceADayFromTheSendDayToThePlayDay() throws Exception {
+		enable();
+		String id = recipient("An", "an@example.com");
+		member("Binh", "binh@example.com");
+
+		today(WEDNESDAY);
+		assertThat(addressees()).isEmpty();
+
+		today(THURSDAY);
+		assertThat(addressees()).containsExactly("an@example.com");
+		markSent(id);
+		assertThat(addressees()).isEmpty();
+
+		today(FRIDAY);
+		assertThat(addressees()).containsExactly("an@example.com");
+
+		today(SATURDAY);
+		assertThat(addressees()).containsExactly("an@example.com");
+
+		today(SUNDAY);
+		assertThat(addressees()).isEmpty();
+	}
+
+	@Test
+	void stopsOnceAnsweredOrSwitchedOff() throws Exception {
+		enable();
+		String an = recipient("An", "an@example.com");
+		String binh = recipient("Binh", "binh@example.com");
+
+		answer(tokenForFirstMail(), false).andExpect(status().isOk());
+		assertThat(addressees()).containsExactly("binh@example.com");
+
+		receives(binh, false).andExpect(status().isOk());
+		assertThat(addressees()).isEmpty();
+		adminGet().andExpect(jsonPath("$.members[0].id").value(an)).andExpect(jsonPath("$.members[0].going").value(false));
+	}
+
+	@Test
+	void fillsTheMailAndEscapesNames() throws Exception {
+		enable();
+		recipient("<b>An</b>", "an@example.com");
+
+		String outbox = outbox();
+		String html = JsonPath.read(outbox, "$.mails[0].html");
+		String text = JsonPath.read(outbox, "$.mails[0].text");
+
+		assertThat(JsonPath.<String>read(outbox, "$.mails[0].subject")).isEqualTo("🏸 <b>An</b> ơi, nhận kèo cầu thứ Bảy?");
+		assertThat(html).contains("&lt;b&gt;An&lt;/b&gt;", "Thứ Bảy · 05/12", "19:00–21:00", "Court A",
+				"https://app.example.com/ledger/rsvp#t=", "https://www.google.com/maps/search/?api=1&amp;query=Court+A")
+			.doesNotContain("<b>An</b>", "{{");
+		assertThat(text).contains("<b>An</b>").doesNotContain("{{");
+	}
+
+	@Test
+	void theLinkWorksWithoutSigningInAndCanBeChanged() throws Exception {
+		enable();
+		recipient("An", "an@example.com");
+		String token = tokenForFirstMail();
+
+		anonymousPost("/api/invites/rsvp/lookup", "{\"token\":\"" + token + "\"}").andExpect(status().isOk())
+			.andExpect(header().doesNotExist("Set-Cookie"))
+			.andExpect(jsonPath("$.name").value("An"))
+			.andExpect(jsonPath("$.playDate").value(SATURDAY))
+			.andExpect(jsonPath("$.venue").value("Court A"))
+			.andExpect(jsonPath("$.going").doesNotExist());
+		answer(token, true).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(true));
+		answer(token, false).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(false));
+
+		assertThat(jdbc.sql("SELECT count(*) FROM identity.spring_session").query(Long.class).single()).isZero();
+	}
+
+	@Test
+	void refusesBadAndExpiredLinks() throws Exception {
+		enable();
+		String id = recipient("An", "an@example.com");
+		String token = tokenForFirstMail();
+
+		answer(token + "x", true).andExpect(status().isNotFound());
+		today(SUNDAY);
+		answer(token, true).andExpect(status().isGone());
+
+		today(THURSDAY);
+		jdbc.sql("DELETE FROM ledger.member WHERE id = :id").param("id", UUID.fromString(id)).update();
+		answer(token, true).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void aLinkStopsWorkingWhenThePlayDayMoves() throws Exception {
+		enable();
+		recipient("An", "an@example.com");
+		String token = tokenForFirstMail();
+
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "19:00", "21:00", "").replace("\"playDay\":6", "\"playDay\":7"))
+			.andExpect(status().isOk());
+
+		answer(token, true).andExpect(status().isGone());
+		anonymousPost("/api/invites/rsvp/lookup", "{\"token\":\"" + token + "\"}").andExpect(status().isGone());
+	}
+
+	@Test
+	void refusesAnOversizedToken() throws Exception {
+		answer(".".repeat(201), true).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void aPreviewIsNeverRecordedAsSent() throws Exception {
+		enable();
+		recipient("An", "an@example.com");
+
+		scriptPost("/api/invites/preview", "{\"email\":\"AN@example.com\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.mails[0].subject").value("🏸 An ơi, nhận kèo cầu thứ Bảy?"));
+		scriptPost("/api/invites/preview", "{\"email\":\"nobody@example.com\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.mails[0].to").value("nobody@example.com"));
+
+		assertThat(addressees()).containsExactly("an@example.com");
+	}
+
+}

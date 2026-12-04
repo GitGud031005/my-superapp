@@ -40,7 +40,7 @@ export function Hero() {
   );
 }
 
-export function TopBar({ name, onSignOut }: { name?: string; onSignOut: () => void }) {
+export function TopBar({ name, onSignOut, actionsRef }: { name?: string; onSignOut?: () => void; actionsRef?: (node: HTMLElement | null) => void }) {
   const t = useT();
   return (
     <div className="phantom-ledger__topbar">
@@ -48,7 +48,10 @@ export function TopBar({ name, onSignOut }: { name?: string; onSignOut: () => vo
         <a className="phantom-ledger__back" href="/">
           <span>{t.backToHome}</span>
         </a>
-        <LangToggle />
+        <div className="phantom-ledger__tools">
+          <div className="phantom-ledger__topbar-actions" ref={actionsRef} />
+          <LangToggle />
+        </div>
         {name ? (
           <div className="phantom-ledger__account">
             <p className="phantom-ledger__signed-in">

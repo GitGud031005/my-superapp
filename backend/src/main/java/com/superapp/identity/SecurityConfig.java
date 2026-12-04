@@ -1,5 +1,7 @@
 package com.superapp.identity;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -17,6 +19,8 @@ class SecurityConfig {
 		http
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/actuator/health/**").permitAll()
+				// Otherwise a failure on a public path reaches the caller as 401 instead of 500.
+				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.anyRequest().authenticated())
 			.oauth2Login((login) -> login
 				.loginPage("/ledger")

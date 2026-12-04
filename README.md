@@ -118,6 +118,10 @@ Where the variable lives: `.env` locally (the backend and the compose `backend` 
 | `POST .../expenses/{id}/reverse`, `POST .../expenses/{id}/restore` | reverse or restore the expense for all participants |
 | `POST /api/ledger/admin/payments`, `POST .../payments/sent`, `PUT/DELETE .../payments/{id}`, `POST .../payments/{id}/reverse`, `POST .../payments/{id}/restore` | Record money received or sent. Direction is preserved on edit and restore. DELETE is a 204 alias for reverse; reverse and restore are idempotent. Editing a reversed payment returns 409. |
 
+## Badminton invitations
+
+The admin sets a weekly session under **Badminton** and chooses who gets mail. A Google Apps Script sends the mail from the admin's Gmail, once a day to whoever has not answered, and each mail has personal "going" and "not going" links that work without signing in. It needs `INVITE_SECRET` on the backend. Setup, the key, and how to change the mail's design: [scripts/invites/README.md](scripts/invites/README.md).
+
 ## Containers
 
 Both images are built from the repo: `backend/Dockerfile` (JDK build stage, layered JRE runtime, runs as uid 10001) and `apps/web/Dockerfile` (pnpm build, then `nginx-unprivileged` serving `dist/` and proxying `/api/` to `BACKEND_URL`).
@@ -226,6 +230,8 @@ The browser only ever talks to its frontend, so `/api` is same-origin and the ba
 | Render | `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | Neon direct host, see above |
 | Render | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client; `prod` refuses to start without them |
 | Render | `LEDGER_ADMIN_EMAILS` | comma-separated admin emails; optional, empty means nobody is admin |
+| Render | `INVITE_SECRET` | optional; at least 32 characters, see [scripts/invites/README.md](scripts/invites/README.md) |
+| Render | `INVITE_PUBLIC_URL` | optional; address used in invitation links, defaults to the Vercel URL in `application-prod.yaml` |
 | Render | `PORT` | set by Render (10000); `server.port` reads it |
 | Worker | `API_ORIGIN` | plain var in `wrangler.jsonc`, not a secret |
 

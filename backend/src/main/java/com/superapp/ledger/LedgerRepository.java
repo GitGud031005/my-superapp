@@ -57,6 +57,10 @@ class LedgerRepository {
 		return jdbc.sql(MEMBER_WITH_BALANCE + " ORDER BY lower(m.name)").query(Member.class).list();
 	}
 
+	List<MemberDirectory.Contact> contacts() {
+		return jdbc.sql("SELECT id, name, email FROM ledger.member ORDER BY lower(name)").query(MemberDirectory.Contact.class).list();
+	}
+
 	Optional<Member> member(UUID id) {
 		return jdbc.sql(MEMBER_WITH_BALANCE + " WHERE m.id = :id").param("id", id).query(Member.class).optional();
 	}

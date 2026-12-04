@@ -57,6 +57,12 @@ spec:
                   name: backend-db
                   key: ledger-admin-emails
                   optional: true
+            - name: INVITE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backend-db
+                  key: invite-secret
+                  optional: true
           resources:
             requests:
               cpu: 100m

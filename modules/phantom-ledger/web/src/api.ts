@@ -148,3 +148,49 @@ export const updatePayment = (id: string, input: PaymentInput) => request<Paymen
 
 export const reversePayment = (id: string) => request<Payment>('POST', `${ADMIN}/payments/${id}/reverse`);
 export const restorePayment = (id: string) => request<Payment>('POST', `${ADMIN}/payments/${id}/restore`);
+
+/** Days are ISO numbers: 1 is Monday, 7 is Sunday. */
+export interface InviteSchedule {
+  enabled: boolean;
+  playDay: number;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  mapUrl: string;
+  sendDay: number;
+}
+
+export interface InvitePerson {
+  id: string;
+  name: string;
+  email: string | null;
+  receives: boolean;
+  going: boolean | null;
+  lastSentOn: string | null;
+}
+
+export interface Invites {
+  configured: boolean;
+  schedule: InviteSchedule;
+  playDate: string;
+  members: InvitePerson[];
+}
+
+export interface Rsvp {
+  name: string;
+  playDate: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  mapUrl: string;
+  going: boolean | null;
+}
+
+const BADMINTON = `${ADMIN}/badminton`;
+
+export const getInvites = () => request<Invites>('GET', BADMINTON);
+export const saveInviteSchedule = (schedule: InviteSchedule) => request<Invites>('PUT', `${BADMINTON}/schedule`, null, schedule);
+export const setReceivesInvites = (id: string, receives: boolean) =>
+  request<Invites>('PUT', `${BADMINTON}/members/${id}`, null, { receives });
+export const lookupRsvp = (token: string) => request<Rsvp>('POST', '/api/invites/rsvp/lookup', null, { token });
+export const answerRsvp = (token: string, going: boolean) => request<Rsvp>('POST', '/api/invites/rsvp', null, { token, going });

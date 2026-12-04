@@ -29,3 +29,5 @@ services:
         sync: false
       - key: LEDGER_ADMIN_EMAILS
         sync: false
+      - key: INVITE_SECRET
+        sync: false

@@ -31,6 +31,36 @@ function renderModule() {
 }
 
 describe('PhantomLedgerModule', () => {
+  it('gives the admin, and nobody else, the badminton button beside the language switch', async () => {
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      this.removeAttribute('open');
+    };
+    stubApi({
+      'GET /api/me': respond(200, me),
+      'GET /api/ledger/me': respond(200, { admin: true, member: null }),
+      'GET /api/ledger/admin/members': respond(200, []),
+      'GET /api/ledger/admin/badminton': respond(500, { error: 'not needed here' }),
+    });
+    renderModule();
+
+    const button = await screen.findByRole('button', { name: 'Badminton' });
+    expect(button.parentElement?.nextElementSibling).toBe(screen.getByRole('group', { name: 'Language' }));
+
+    fireEvent.click(button);
+    expect(screen.getByRole('dialog', { name: 'Badminton invites' })).toBeInTheDocument();
+  });
+
+  it('shows a friend no badminton button', async () => {
+    stubApi({ 'GET /api/me': respond(200, me), 'GET /api/ledger/me': unlinked });
+    renderModule();
+
+    await screen.findByText(/No ledger is linked/);
+    expect(screen.queryByRole('button', { name: 'Badminton' })).not.toBeInTheDocument();
+  });
+
   it('renders inside the p5r-scope wrapper', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     const { container } = render(<PhantomLedgerModule />);

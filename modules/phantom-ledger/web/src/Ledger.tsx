@@ -5,11 +5,11 @@ import { useLoad } from './hooks';
 import { Loaded } from './Loaded';
 import { MyLedger, Unlinked } from './MyLedger';
 
-export function Ledger({ email }: { email: string }) {
+export function Ledger({ email, topBarSlot }: { email: string; topBarSlot?: HTMLElement | null }) {
   const { load, reload, refresh } = useLoad(getMyLedger);
 
   if (load.status === 'ready' && load.data.admin) {
-    return <AdminLedger mine={load.data.member} refreshMine={refresh} />;
+    return <AdminLedger mine={load.data.member} refreshMine={refresh} topBarSlot={topBarSlot} />;
   }
 
   return (
