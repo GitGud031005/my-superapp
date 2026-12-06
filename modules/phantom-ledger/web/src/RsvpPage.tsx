@@ -1,5 +1,5 @@
 import { Button, Panel } from '@superapp/p5r-ds';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { answerRsvp, ApiError, lookupRsvp, type Rsvp } from './api';
 import { Backdrop, Hero, TopBar } from './Chrome';
 import { errorText } from './errors';
@@ -9,33 +9,72 @@ import { useLang, useT } from './i18nContext';
 import { Loaded } from './Loaded';
 import { formatDate } from './money';
 
+type Submission =
+  | { status: 'idle' | 'waiting' | 'saving' }
+  | { status: 'failed'; choice: boolean; error: unknown };
+
+function removeMailChoice(token: string) {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  if (params.get('t') !== token || !params.has('a')) return;
+  params.delete('a');
+  window.history.replaceState(window.history.state, '', `#${params}`);
+}
+
 function Answer({ token, suggested, invite }: { token: string; suggested: boolean | null; invite: Rsvp }) {
   const t = useT();
   const { lang } = useLang();
   const [going, setGoing] = useState(invite.going ?? null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  // The choice clicked in the mail wins over the stored answer, so changing one's mind takes one press.
-  const [highlighted, setHighlighted] = useState(suggested ?? invite.going);
+  const [submission, setSubmission] = useState<Submission>({
+    status: suggested !== null && suggested !== going ? 'waiting' : 'idle',
+  });
+  const saving = useRef(false);
+  const autoStarted = useRef(false);
 
   const weekday = t.badminton.days[(new Date(`${invite.playDate}T00:00:00Z`).getUTCDay() + 6) % 7];
 
-  async function answer(next: boolean) {
-    if (busy) return;
-    setBusy(true);
-    setError('');
+  const answer = useCallback(async (choice: boolean) => {
+    if (saving.current) return;
+    saving.current = true;
+    setSubmission({ status: 'saving' });
     try {
-      await answerRsvp(token, next);
-      setGoing(next);
-      setHighlighted(next);
-    } catch (failure) {
-      setError(`${t.fieldErrorLabel}: ${errorText(t, failure)}`);
+      const saved = await answerRsvp(token, choice);
+      removeMailChoice(token);
+      setGoing(saved.going);
+      setSubmission({ status: 'idle' });
+    } catch (error) {
+      setSubmission({ status: 'failed', choice, error });
+    } finally {
+      saving.current = false;
     }
-    setBusy(false);
+  }, [token]);
+
+  useEffect(() => {
+    if (suggested === null) return;
+    if (suggested === invite.going) {
+      removeMailChoice(token);
+      return;
+    }
+
+    const sendWhenVisible = () => {
+      if (autoStarted.current || document.visibilityState !== 'visible') return;
+      autoStarted.current = true;
+      void answer(suggested);
+    };
+    document.addEventListener('visibilitychange', sendWhenVisible);
+    sendWhenVisible();
+    return () => document.removeEventListener('visibilitychange', sendWhenVisible);
+  }, [answer, invite.going, suggested, token]);
+
+  const choosing = submission.status === 'idle' && going === null;
+  let statusText;
+  switch (submission.status) {
+    case 'waiting': statusText = t.rsvp.waiting; break;
+    case 'saving': statusText = t.rsvp.recording; break;
+    case 'idle': statusText = going === null ? t.rsvp.confirm : going ? t.rsvp.answeredYes : t.rsvp.answeredNo; break;
   }
 
   return (
-    <Panel title={t.rsvp.title(invite.name)}>
+    <Panel title={choosing ? t.rsvp.title(invite.name) : t.rsvp.responseTitle(invite.name)}>
       <div className="phantom-ledger__stack">
         <dl className="phantom-ledger__answers">
           <div>
@@ -59,18 +98,31 @@ function Answer({ token, suggested, invite }: { token: string; suggested: boolea
             </dd>
           </div>
         </dl>
-        <p role="status">
-          {going === null ? t.rsvp.confirm : `${going ? t.rsvp.answeredYes : t.rsvp.answeredNo} ${t.rsvp.change}`}
-        </p>
-        <FormError message={error} />
-        <div className="p5r-button-row">
-          {[true, false].map((choice) => (
-            <Button key={String(choice)} variant={highlighted === choice ? 'primary' : 'light'} aria-pressed={going === choice} disabled={busy}
-              onClick={() => void answer(choice)}>
-              {choice ? t.rsvp.yes : t.rsvp.no}
-            </Button>
-          ))}
-        </div>
+        {statusText && <p role="status">{statusText}</p>}
+        {submission.status === 'failed' && (
+          <>
+            <FormError message={`${t.fieldErrorLabel}: ${errorText(t, submission.error)}`} />
+            <div className="p5r-button-row">
+              <Button size="sm" onClick={() => void answer(submission.choice)}>
+                {submission.choice ? t.rsvp.retryYes : t.rsvp.retryNo}
+              </Button>
+            </div>
+          </>
+        )}
+        {submission.status === 'idle' && (
+          <div className="p5r-button-row">
+            {choosing ? (
+              <>
+                <Button variant="primary" onClick={() => void answer(true)}>{t.rsvp.yes}</Button>
+                <Button onClick={() => void answer(false)}>{t.rsvp.no}</Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => void answer(!going)}>
+                {going ? t.rsvp.switchToNo : t.rsvp.switchToYes}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </Panel>
   );

@@ -86,7 +86,7 @@ Backend module `com.superapp.invites` (`V8__create_invites.sql`, schema `invites
 - Mail is sent by Google Apps Script (`scripts/invites/send-invites.gs`) from the admin's Gmail: it lists due member IDs with `GET /api/invites/outbox`, fetches each mail with `GET /api/invites/outbox/{memberId}`, then sends and acks each mail. The backend sends no SMTP and has no timer.
 - From the send day to the play day (Asia/Ho_Chi_Minh), switched-on members with an email who have not answered get one mail a day.
 - `/api/invites/**` has its own stateless filter chain (`InvitesConfig`): no session, no CSRF. Authority is the `X-Invite-Key` header (script) or the HMAC-signed token (links), both from `INVITE_SECRET`. The controller checks them **before** calling the service, so strangers never open a transaction. These links are the one approved exception to "anonymous requests do not touch the DB".
-- `/ledger/rsvp#t=<token>&a=yes|no` needs no sign-in and records nothing until a button is pressed, so mail scanners cannot answer.
+- `/ledger/rsvp#t=<token>&a=yes|no` needs no sign-in. The browser records the mail choice via POST after a successful lookup and only while the page is visible. Once recorded, the page removes `a` from the hash so a refresh preserves any later change.
 - Member names and emails come from the public `com.superapp.ledger.MemberDirectory`, never from ledger tables. Admin endpoints live under `/api/ledger/admin/badminton`, which is what protects them.
 - `com.superapp.badminton` renders the mail and its inline PNGs after the invite service transaction closes. Member ID and play date derive the challenge letter, so daily reminders use the same copy. Shared artwork is cached on demand.
 

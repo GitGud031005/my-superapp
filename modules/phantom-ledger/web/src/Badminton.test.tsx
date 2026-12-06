@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Invites, Rsvp } from './api';
 import { BadmintonInvites } from './BadmintonInvites';
@@ -11,6 +12,7 @@ beforeEach(stubResizeObserver);
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
@@ -102,40 +104,147 @@ describe('badminton invites', () => {
 
 describe('invitation link', () => {
   function open(hash: string) {
-    window.history.replaceState(null, '', `/ledger/rsvp${hash}`);
+    window.history.replaceState({ from: 'mail' }, '', `/ledger/rsvp${hash}`);
     localStorage.setItem(LANG_STORAGE_KEY, 'en');
-    render(<PhantomLedgerModule />);
+    render(<StrictMode><PhantomLedgerModule /></StrictMode>);
   }
 
-  it('records nothing until a button is pressed, and never asks to sign in', async () => {
+  function sentChoices(fetchMock: ReturnType<typeof stubApi>) {
+    return fetchMock.mock.calls
+      .filter(([url, options]) => url === '/api/invites/rsvp' && options?.method === 'POST')
+      .map(([, options]) => JSON.parse(options?.body as string));
+  }
+
+  beforeEach(() => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  });
+
+  it.each([
+    { choice: 'yes', going: true, confirmation: 'Recorded: going.', change: 'Switch to not going' },
+    { choice: 'no', going: false, confirmation: 'Recorded: not going.', change: 'Switch to going' },
+  ])('automatically records $choice once and removes the mail choice', async ({ choice, going, confirmation, change }) => {
+    const fetchMock = stubApi({
+      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: !going, mapUrl: 'https://example.com/court' }),
+      'POST /api/invites/rsvp': respond(200, { ...invite, going }),
+    });
+    open(`#t=abc.def&a=${choice}&source=mail`);
+
+    expect(await screen.findByText(confirmation)).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('button', { name: "I'm going" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "I'm not going" })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: change })).toHaveClass('p5r-btn--sm');
+    expect(screen.getByText(/19:00–21:00/)).toBeInTheDocument();
+    expect(screen.getByText(/Court A/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Google Maps' })).toHaveAttribute('href', 'https://example.com/court');
+    expect(window.location.hash).toBe('#t=abc.def&source=mail');
+    expect(window.history.state).toEqual({ from: 'mail' });
+
+    fireEvent(document, new Event('visibilitychange'));
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going }]);
+  });
+
+  it('waits for a visible page and for the response before confirming', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    visibility.mockReturnValue('hidden');
+    let resolveResponse!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { resolveResponse = resolve; });
     const fetchMock = stubApi({
       'POST /api/invites/rsvp/lookup': respond(200, invite),
-      'POST /api/invites/rsvp': respond(200, { ...invite, going: true }),
+      'POST /api/invites/rsvp': () => pending,
     });
     open('#t=abc.def&a=yes');
 
-    const yes = await screen.findByRole('button', { name: "I'm going" });
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/invites/rsvp/lookup']);
+    expect(await screen.findByText(/when this page is visible/)).toBeInTheDocument();
+    fireEvent(document, new Event('visibilitychange'));
+    expect(sentChoices(fetchMock)).toEqual([]);
 
-    fireEvent.click(yes);
+    visibility.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.getByText('Recording your answer…')).toBeInTheDocument();
+    expect(screen.queryByText('Recorded: going.')).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#t=abc.def&a=yes');
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: true }]);
 
-    expect(await screen.findByText(/Saved: you are going/)).toBeInTheDocument();
-    expect(bodyOf(fetchMock, '/api/invites/rsvp')).toEqual({ token: 'abc.def', going: true });
+    await act(async () => { resolveResponse(respond(200, { ...invite, going: true })); });
+    expect(screen.getByText('Recorded: going.')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#t=abc.def');
   });
 
-  it('highlights the choice clicked in the mail even when it differs from the stored answer', async () => {
-    stubApi({ 'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: false }) });
-    open('#t=abc.def&a=yes');
+  it('confirms a matching stored answer without posting it again', async () => {
+    const fetchMock = stubApi({ 'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: false }) });
+    open('#t=abc.def&a=no');
 
-    expect(await screen.findByRole('button', { name: "I'm going" })).toHaveClass('p5r-btn--primary');
-    expect(screen.getByRole('button', { name: "I'm not going" })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('Recorded: not going.')).toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([]);
+    expect(window.location.hash).toBe('#t=abc.def');
   });
 
-  it('explains a link that no longer works', async () => {
-    stubApi({ 'POST /api/invites/rsvp/lookup': respond(410, { error: 'passed' }) });
-    open('#t=abc.def&a=yes');
+  it('reports a failed submission and only retries the same choice on request', async () => {
+    const submit = vi.fn()
+      .mockImplementationOnce(() => respond(500, { error: 'Try when the court opens' }))
+      .mockImplementationOnce(() => respond(200, { ...invite, going: false }));
+    const fetchMock = stubApi({
+      'POST /api/invites/rsvp/lookup': respond(200, invite),
+      'POST /api/invites/rsvp': submit,
+    });
+    open('#t=abc.def&a=no');
 
-    expect(await screen.findByText(/This session has passed or been moved/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try when the court opens');
+    expect(screen.queryByText('Recorded: not going.')).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#t=abc.def&a=no');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry: not going' }));
+    expect(await screen.findByText('Recorded: not going.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#t=abc.def');
+    expect(sentChoices(fetchMock)).toEqual([
+      { token: 'abc.def', going: false },
+      { token: 'abc.def', going: false },
+    ]);
+  });
+
+  it.each([
+    { going: true, recorded: 'Recorded: going.', switchTo: 'Switch to not going', changed: 'Recorded: not going.' },
+    { going: false, recorded: 'Recorded: not going.', switchTo: 'Switch to going', changed: 'Recorded: going.' },
+  ])('shows a stored $going without a mail choice and allows one switch', async ({ going, recorded, switchTo, changed }) => {
+    const fetchMock = stubApi({
+      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going }),
+      'POST /api/invites/rsvp': respond(200, { ...invite, going: !going }),
+    });
+    open('#t=abc.def');
+
+    expect(await screen.findByText(recorded)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "I'm going" })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "I'm not going" })).not.toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: switchTo }));
+    expect(await screen.findByText(changed)).toBeInTheDocument();
+    expect(window.location.hash).toBe('#t=abc.def');
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: !going }]);
+  });
+
+  it('shows both choices without a mail choice or a stored answer', async () => {
+    const fetchMock = stubApi({ 'POST /api/invites/rsvp/lookup': respond(200, invite) });
+    open('#t=abc.def');
+
+    expect(await screen.findByRole('button', { name: "I'm going" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "I'm not going" })).toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([]);
+  });
+
+  it.each([
+    [404, 'This invitation link does not work. Open it from the latest mail.'],
+    [410, 'This session has passed or been moved. Open the link in the latest mail.'],
+  ])('explains a link that returns %i', async (status, message) => {
+    const fetchMock = stubApi({ 'POST /api/invites/rsvp/lookup': respond(status, { error: 'link no longer works' }) });
+    open('#t=abc.def&a=yes');
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "I'm going" })).not.toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([]);
   });
 });
