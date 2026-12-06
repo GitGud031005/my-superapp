@@ -26,6 +26,7 @@ import static java.awt.Color.WHITE;
 
 final class BadmintonInvitationArtwork {
     private static final int WIDTH = 1240;
+    private static final int MESSAGE_TOP = 256;
     private static final Color RED = new Color(0xff0000);
     private static final Color DARK_RED = new Color(0xa10014);
     private static final Color ACTION_RED = new Color(0xe3001b);
@@ -68,13 +69,23 @@ final class BadmintonInvitationArtwork {
     }
 
     static byte[] challenge(BadmintonInvitationEmail.Challenge text) {
-        return png(WIDTH, 865, graphics -> {
+        var probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        var measure = configured(probe);
+        Fitted message;
+        try {
+            message = fit(measure, text.message(), 1082, 421, 64);
+        } finally {
+            measure.dispose();
+        }
+        int signatureTop = MESSAGE_TOP + message.height() + 12;
+        int cardHeight = signatureTop + 70 + 19;
+        return png(WIDTH, cardHeight + 81, graphics -> {
             graphics.setColor(INK);
-            graphics.fillRect(46, 74, 1176, 774);
+            graphics.fillRect(46, 74, 1176, cardHeight - 10);
             graphics.translate(22, 42);
-            graphics.rotate(Math.toRadians(-3), 588, 392);
-            graphics.clipRect(0, 0, 1176, 784);
-            rings(graphics, 588, 392, 59);
+            graphics.rotate(Math.toRadians(-3), 588, cardHeight / 2.0);
+            graphics.clipRect(0, 0, 1176, cardHeight);
+            rings(graphics, 588, cardHeight / 2, 59);
             drawShuttlecock(graphics, 82, 33, 163, 161);
 
             graphics.setColor(ACTION_RED);
@@ -85,9 +96,10 @@ final class BadmintonInvitationArtwork {
             graphics.setColor(WHITE);
             centered(graphics, "Chiến Thư", 160, 226);
 
-            tiles(graphics, text.opening(), 278, 29, 844, 199, 69, false);
-            tiles(graphics, text.message(), 47, 256, 1082, 421, 64, false);
-            tiles(graphics, "— " + text.signature(), 45, 695, 1085, 70, 42, true);
+            var opening = fit(graphics, text.opening(), 844, 199, 69);
+            draw(graphics, opening, 278, MESSAGE_TOP - 28 - opening.height(), 844, opening.height(), false);
+            draw(graphics, message, 47, MESSAGE_TOP, 1082, message.height(), false);
+            tiles(graphics, "— " + text.signature(), 45, signatureTop, 1085, 70, 42, true);
         });
     }
 
@@ -152,6 +164,10 @@ final class BadmintonInvitationArtwork {
 
     private static void tiles(Graphics2D graphics, String copy, int x, int y, int width, int height,
                               int maxSize, boolean alignEnd) {
+        draw(graphics, fit(graphics, copy, width, height, maxSize), x, y, width, height, alignEnd);
+    }
+
+    private static Fitted fit(Graphics2D graphics, String copy, int width, int height, int maxSize) {
         String text = Normalizer.normalize(copy, Normalizer.Form.NFC);
         int size = maxSize;
         var lines = wrap(graphics, text, size, width);
@@ -159,9 +175,13 @@ final class BadmintonInvitationArtwork {
             size -= 2;
             lines = wrap(graphics, text, size, width);
         }
-        int lineHeight = lineHeight(size);
-        float top = y + (height - lines.size() * lineHeight) / 2f;
-        for (var line : lines) {
+        return new Fitted(lines, lineHeight(size));
+    }
+
+    private static void draw(Graphics2D graphics, Fitted fitted, int x, int y, int width, int height, boolean alignEnd) {
+        int lineHeight = fitted.lineHeight();
+        float top = y + (height - fitted.height()) / 2f;
+        for (var line : fitted.lines()) {
             int lineWidth = line.stream().mapToInt(Tile::width).sum();
             float left = alignEnd ? x + width - lineWidth : x + (width - lineWidth) / 2f;
             for (var tile : line) {
@@ -255,13 +275,18 @@ final class BadmintonInvitationArtwork {
         }
     }
 
+    private static Graphics2D configured(BufferedImage image) {
+        Graphics2D graphics = image.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        return graphics;
+    }
+
     private static byte[] png(int width, int height, Consumer<Graphics2D> draw) {
         var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = image.createGraphics();
+        Graphics2D graphics = configured(image);
         try {
-            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             draw.accept(graphics);
         } finally {
             graphics.dispose();
@@ -278,4 +303,10 @@ final class BadmintonInvitationArtwork {
     private record ButtonKey(String label, boolean primary) {}
 
     private record Tile(TextLayout layout, Color ink, Color paper, int width, int angle) {}
+
+    private record Fitted(List<List<Tile>> lines, int lineHeight) {
+        int height() {
+            return lines.size() * lineHeight;
+        }
+    }
 }
