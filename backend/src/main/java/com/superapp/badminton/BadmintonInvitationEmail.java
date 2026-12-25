@@ -93,6 +93,8 @@ public final class BadmintonInvitationEmail {
                 PHANTOM TROUPE
                 %s
 
+                Gửi %s,
+
                 Ngày đánh: %s
                 Giờ lên sân: %s
                 Địa điểm: %s
@@ -107,7 +109,7 @@ public final class BadmintonInvitationEmail {
                 TÁI BÚT
                 %s
                 %s
-                """.formatted(subject, date, time, details.venueName(), details.mapsUrl(), letter,
+                """.formatted(subject, details.recipientName(), date, time, details.venueName(), details.mapsUrl(), letter,
                 ACCEPT, details.acceptUrl(), DECLINE, details.declineUrl(), POST_SCRIPT_FIRST, POST_SCRIPT_LAST);
 
         String html = """

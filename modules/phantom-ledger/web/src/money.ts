@@ -45,7 +45,10 @@ export function formatDate(iso: string, lang: Lang): string {
 
 export function dateParts(iso: string, lang: Lang = 'en'): { year: number; month: number; day: number; weekday: string } {
   const [year, month, day] = iso.split('-').map(Number);
-  const weekday = utcDate(iso).toLocaleDateString(LOCALE[lang], { weekday: 'short', timeZone: 'UTC' });
+  const date = utcDate(iso);
+  const weekday = lang === 'vi'
+    ? ['CN', 'Th 2', 'Th 3', 'Th 4', 'Th 5', 'Th 6', 'Th 7'][date.getUTCDay()]
+    : date.toLocaleDateString(LOCALE[lang], { weekday: 'short', timeZone: 'UTC' });
   return { year, month, day, weekday };
 }
 
