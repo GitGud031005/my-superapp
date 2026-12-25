@@ -1,5 +1,5 @@
 import { Button, Tabs, Tag, TextField } from '@superapp/p5r-ds';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { getInvites, saveInviteSchedule, setReceivesInvites, type InvitePerson, type Invites, type InviteSchedule } from './api';
 import { errorText, focusInvalidField } from './errors';
 import { FormError } from './FormParts';
@@ -35,6 +35,12 @@ function ScheduleForm({ saved, onSaved }: { saved: InviteSchedule; onSaved: () =
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (!done) return;
+    const timer = window.setTimeout(() => setDone(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [done]);
+
   function change(next: Partial<InviteSchedule>) {
     setSchedule((current) => ({ ...current, ...next }));
     setDone(false);
@@ -43,6 +49,7 @@ function ScheduleForm({ saved, onSaved }: { saved: InviteSchedule; onSaved: () =
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    setDone(false);
     const noVenue = schedule.enabled && !schedule.venue.trim();
     const noStart = !schedule.startTime;
     const noEnd = !schedule.endTime;
@@ -90,8 +97,10 @@ function ScheduleForm({ saved, onSaved }: { saved: InviteSchedule; onSaved: () =
         </div>
       </div>
       <FormError message={error} />
-      <p role="status">{done ? t.badminton.saved : ''}</p>
       <div className="phantom-ledger__schedule-actions">
+        <div role="status" className="phantom-ledger__schedule-toast">
+          {done && <strong>{t.badminton.saved}</strong>}
+        </div>
         <Button type="submit" variant="light" disabled={busy}>
           {t.badminton.save}
         </Button>

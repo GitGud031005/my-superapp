@@ -10,16 +10,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.stereotype.Controller;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.web.bind.annotation.GetMapping;
+
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import com.superapp.TestcontainersConfiguration;
 
@@ -71,7 +79,54 @@ class IdentityApiTests {
 			.andExpect(jsonPath("$.id").value(user.id().toString()))
 			.andExpect(jsonPath("$.email").value("ada@example.com"))
 			.andExpect(jsonPath("$.name").value("Ada Lovelace"))
-			.andExpect(jsonPath("$.pictureUrl").value("https://example.com/ada.png"));
+			.andExpect(jsonPath("$.pictureUrl").value("https://example.com/ada.png"))
+			.andExpect(jsonPath("$.restricted").value(false));
+	}
+
+	@Test
+	void aSessionFromAMailLinkOnlyReachesMeLogoutAndTheAnswerEndpoints() throws Exception {
+		users.upsert(SUBJECT, "ada@example.com", "Ada Lovelace", null);
+		var started = mvc.perform(get("/api/test/restrict").with(signedIn())).andExpect(status().isOk()).andReturn().getResponse();
+		Cookie session = started.getCookie("SESSION");
+		assertThat(session).as("cookies: %s", (Object) started.getCookies()).isNotNull();
+
+		mvc.perform(get("/api/me").with(signedIn()).cookie(session))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.restricted").value(true));
+		mvc.perform(get("/api/anything").with(signedIn()).cookie(session))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("restricted"));
+		mvc.perform(get("/api/ledger/me").with(signedIn()).cookie(session)).andExpect(status().isForbidden());
+		mvc.perform(post("/api/invites/rsvp/lookup").with(signedIn()).cookie(session, new Cookie("XSRF-TOKEN", "t"))
+				.header("X-XSRF-TOKEN", "t")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"x\"}"))
+			.andExpect(status().isNotFound());
+		mvc.perform(get("/api/oauth2/authorization/google").cookie(session)).andExpect(status().is3xxRedirection());
+		mvc.perform(post("/api/logout").with(signedIn()).cookie(session, new Cookie("XSRF-TOKEN", "t")).header("X-XSRF-TOKEN", "t"))
+			.andExpect(status().isNoContent());
+	}
+
+	@Controller
+	static class RestrictEndpoint {
+
+		@GetMapping("/api/test/restrict")
+		@ResponseBody
+		String restrict(HttpServletRequest request) {
+			request.getSession().setAttribute(RestrictedSessionFilter.ATTRIBUTE, true);
+			return "ok";
+		}
+
+	}
+
+	@TestConfiguration
+	static class RestrictConfig {
+
+		@Bean
+		RestrictEndpoint restrictEndpoint() {
+			return new RestrictEndpoint();
+		}
+
 	}
 
 	@Test

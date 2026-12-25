@@ -1,8 +1,10 @@
 package com.superapp.identity;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -13,6 +15,14 @@ import org.springframework.stereotype.Component;
 
 @Component
 class LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
+
+	/**
+	 * Set by the browser just before it leaves for Google from an invitation link. It can only restrict a session, never
+	 * widen one, so it needs no signature.
+	 */
+	static final String MAIL_LOGIN_COOKIE = "rsvp_login";
+
+	private static final String MAIL_TARGET = "/ledger/rsvp";
 
 	private final AppUserRepository users;
 
@@ -29,6 +39,19 @@ class LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
 		String email = principal.getAttribute("email");
 		String name = principal.getAttribute("name");
 		users.upsert(principal.getName(), email, name != null ? name : email, principal.getAttribute("picture"));
+
+		boolean fromMail = request.getCookies() != null
+				&& Arrays.stream(request.getCookies()).anyMatch((cookie) -> MAIL_LOGIN_COOKIE.equals(cookie.getName()));
+		if (fromMail) {
+			request.getSession().setAttribute(RestrictedSessionFilter.ATTRIBUTE, true);
+			Cookie expired = new Cookie(MAIL_LOGIN_COOKIE, "");
+			expired.setMaxAge(0);
+			expired.setPath("/");
+			response.addCookie(expired);
+			getRedirectStrategy().sendRedirect(request, response, MAIL_TARGET);
+			return;
+		}
+		request.getSession().removeAttribute(RestrictedSessionFilter.ATTRIBUTE);
 		super.onAuthenticationSuccess(request, response, authentication);
 	}
 

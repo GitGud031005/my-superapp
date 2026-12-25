@@ -82,7 +82,7 @@ public final class BadmintonInvitationEmail {
         String day = details.date().getDayOfWeek().getDisplayName(TextStyle.FULL, VI);
         String date = day + " · " + details.date().format(DATE);
         String time = details.startTime().format(TIME) + "–" + details.endTime().format(TIME);
-        String subject = "🏸 " + details.recipientName() + " ơi, nhận kèo cầu " + day.replace("Thứ ", "thứ ") + "?";
+        String subject = "Thư thách đấu";
         String letter = challenge.opening() + "\n" + challenge.message() + "\n— " + challenge.signature();
         List<InlineImage> images = List.of(
                 new InlineImage("badminton-poster", BadmintonInvitationArtwork.poster(day)),

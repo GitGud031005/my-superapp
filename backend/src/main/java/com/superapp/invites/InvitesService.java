@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.superapp.identity.CurrentUser;
 import com.superapp.invites.InviteTokens.Link;
 import com.superapp.invites.InvitesApi.PendingOutbox;
 import com.superapp.invites.InvitesApi.Overview;
@@ -29,6 +30,8 @@ import com.superapp.ledger.MemberDirectory.Contact;
 @Service
 @Transactional
 class InvitesService {
+
+	static final String OTHER_ACCOUNT = "This invitation belongs to another Google account.";
 
 	private static final Schedule UNSAVED = new Schedule(false, DayOfWeek.SATURDAY.getValue(), LocalTime.of(19, 0),
 			LocalTime.of(21, 0), "", "", DayOfWeek.THURSDAY.getValue());
@@ -169,8 +172,11 @@ class InvitesService {
 	}
 
 	@Transactional(readOnly = true)
-	Rsvp lookup(Link link) {
+	Rsvp lookup(Link link, CurrentUser user) {
 		Contact contact = invited(link);
+		if (!user.emailVerified() || contact.email() == null || !contact.email().strip().equalsIgnoreCase(user.email())) {
+			throw new InviteException(HttpStatus.FORBIDDEN, OTHER_ACCOUNT);
+		}
 		Schedule schedule = schedule();
 		// After the play day is moved, an answer for the old date would be saved where nobody looks.
 		if (!link.playDate().equals(nextPlayDate(schedule))) {
@@ -181,10 +187,10 @@ class InvitesService {
 				schedule.mapUrl(), invitation == null ? null : invitation.going());
 	}
 
-	Rsvp answer(Link link, boolean going) {
-		lookup(link);
+	Rsvp answer(Link link, boolean going, CurrentUser user) {
+		lookup(link, user);
 		repository.answer(link.memberId(), link.playDate(), going);
-		return lookup(link);
+		return lookup(link, user);
 	}
 
 	private static void validateMapUrl(String mapUrl) {

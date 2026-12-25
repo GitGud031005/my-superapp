@@ -8,6 +8,13 @@ import PhantomLedgerModule from './index';
 import { respond, stubApi } from './testApi';
 import { renderIn, stubResizeObserver } from './testUtils';
 
+const startGoogleSignIn = vi.hoisted(() => vi.fn());
+
+vi.mock('./auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./auth')>()),
+  startGoogleSignIn,
+}));
+
 beforeEach(stubResizeObserver);
 
 afterEach(() => {
@@ -103,6 +110,8 @@ describe('badminton invites', () => {
 });
 
 describe('invitation link', () => {
+  const me = { id: 'u1', email: 'anna@example.com', name: 'Anna', pictureUrl: null, restricted: true };
+
   function open(hash: string) {
     window.history.replaceState({ from: 'mail' }, '', `/ledger/rsvp${hash}`);
     localStorage.setItem(LANG_STORAGE_KEY, 'en');
@@ -119,20 +128,78 @@ describe('invitation link', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   });
 
-  it.each([
-    { choice: 'yes', going: true, confirmation: 'Recorded: going.', change: 'Switch to not going' },
-    { choice: 'no', going: false, confirmation: 'Recorded: not going.', change: 'Switch to going' },
-  ])('automatically records $choice once and removes the mail choice', async ({ choice, going, confirmation, change }) => {
+  afterEach(() => {
+    sessionStorage.clear();
+    startGoogleSignIn.mockReset();
+    document.cookie = 'rsvp_login=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  });
+
+  it('needs a Google sign-in first and keeps the link across it', async () => {
+    const fetchMock = stubApi({ 'GET /api/me': respond(401, { error: 'unauthenticated' }) });
+    open('#t=abc.def&a=yes');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with Google' }));
+
+    expect(document.cookie).toContain('rsvp_login=1');
+    expect(startGoogleSignIn).toHaveBeenCalledOnce();
+    expect(new URLSearchParams(sessionStorage.getItem('phantom-ledger.rsvp') ?? '').get('a')).toBe('yes');
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/invites/rsvp/lookup')).toBe(false);
+  });
+
+  it('picks the link up from the tab after signing in', async () => {
+    sessionStorage.setItem('phantom-ledger.rsvp', 't=abc.def&a=no');
     const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
+      'POST /api/invites/rsvp/lookup': respond(200, invite),
+      'POST /api/invites/rsvp': respond(200, { ...invite, going: false }),
+    });
+    open('');
+
+    expect(await screen.findByText('We marked you as not going. Maybe next time.')).toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false }]);
+    expect(sessionStorage.getItem('phantom-ledger.rsvp')).toBeNull();
+  });
+
+  it('refuses another Google account and offers to sign out', async () => {
+    const fetchMock = stubApi({
+      'GET /api/me': respond(200, { ...me, email: 'ben@example.com' }),
+      'POST /api/invites/rsvp/lookup': respond(403, { error: 'This invitation belongs to another Google account.' }),
+      'POST /api/logout': respond(204),
+    });
+    open('#t=abc.def&a=yes');
+
+    expect(await screen.findByRole('heading', { name: 'Wrong account' })).toBeInTheDocument();
+    expect(screen.getByText(/ben@example.com/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another account' }));
+
+    expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([]);
+  });
+
+  it('locks every other page for a session that came from the mail link', async () => {
+    window.history.replaceState(null, '', '/ledger');
+    localStorage.setItem(LANG_STORAGE_KEY, 'en');
+    const fetchMock = stubApi({ 'GET /api/me': respond(200, me) });
+    render(<PhantomLedgerModule />);
+
+    expect(await screen.findByRole('heading', { name: 'This sign-in is only for the invitation' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/me']);
+  });
+
+  it.each([
+    { choice: 'yes', going: true, confirmation: 'Your spot is saved. See you on court.' },
+    { choice: 'no', going: false, confirmation: 'We marked you as not going. Maybe next time.' },
+  ])('automatically records $choice once and removes the mail choice', async ({ choice, going, confirmation }) => {
+    const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
       'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: !going, mapUrl: 'https://example.com/court' }),
       'POST /api/invites/rsvp': respond(200, { ...invite, going }),
     });
     open(`#t=abc.def&a=${choice}&source=mail`);
 
     expect(await screen.findByText(confirmation)).toHaveAttribute('role', 'status');
-    expect(screen.queryByRole('button', { name: "I'm going" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "I'm not going" })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: change })).toHaveClass('p5r-btn--sm');
+    expect(screen.getByRole('heading', { name: going ? 'Challenge accepted!' : 'Until next time!' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change my answer' })).toBeInTheDocument();
     expect(screen.getByText(/19:00–21:00/)).toBeInTheDocument();
     expect(screen.getByText(/Court A/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Google Maps' })).toHaveAttribute('href', 'https://example.com/court');
@@ -149,6 +216,7 @@ describe('invitation link', () => {
     let resolveResponse!: (response: Response) => void;
     const pending = new Promise<Response>((resolve) => { resolveResponse = resolve; });
     const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
       'POST /api/invites/rsvp/lookup': respond(200, invite),
       'POST /api/invites/rsvp': () => pending,
     });
@@ -162,20 +230,23 @@ describe('invitation link', () => {
     fireEvent(document, new Event('visibilitychange'));
     fireEvent(document, new Event('visibilitychange'));
     expect(screen.getByText('Recording your answer…')).toBeInTheDocument();
-    expect(screen.queryByText('Recorded: going.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Your spot is saved. See you on court.')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def&a=yes');
     expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: true }]);
 
     await act(async () => { resolveResponse(respond(200, { ...invite, going: true })); });
-    expect(screen.getByText('Recorded: going.')).toBeInTheDocument();
+    expect(screen.getByText('Your spot is saved. See you on court.')).toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def');
   });
 
   it('confirms a matching stored answer without posting it again', async () => {
-    const fetchMock = stubApi({ 'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: false }) });
+    const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
+      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: false }),
+    });
     open('#t=abc.def&a=no');
 
-    expect(await screen.findByText('Recorded: not going.')).toBeInTheDocument();
+    expect(await screen.findByText('We marked you as not going. Maybe next time.')).toBeInTheDocument();
     expect(sentChoices(fetchMock)).toEqual([]);
     expect(window.location.hash).toBe('#t=abc.def');
   });
@@ -185,19 +256,20 @@ describe('invitation link', () => {
       .mockImplementationOnce(() => respond(500, { error: 'Try when the court opens' }))
       .mockImplementationOnce(() => respond(200, { ...invite, going: false }));
     const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
       'POST /api/invites/rsvp/lookup': respond(200, invite),
       'POST /api/invites/rsvp': submit,
     });
     open('#t=abc.def&a=no');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Try when the court opens');
-    expect(screen.queryByText('Recorded: not going.')).not.toBeInTheDocument();
+    expect(screen.queryByText('We marked you as not going. Maybe next time.')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def&a=no');
     fireEvent(document, new Event('visibilitychange'));
     expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false }]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry: not going' }));
-    expect(await screen.findByText('Recorded: not going.')).toBeInTheDocument();
+    expect(await screen.findByText('We marked you as not going. Maybe next time.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def');
     expect(sentChoices(fetchMock)).toEqual([
@@ -207,28 +279,31 @@ describe('invitation link', () => {
   });
 
   it.each([
-    { going: true, recorded: 'Recorded: going.', switchTo: 'Switch to not going', changed: 'Recorded: not going.' },
-    { going: false, recorded: 'Recorded: not going.', switchTo: 'Switch to going', changed: 'Recorded: going.' },
-  ])('shows a stored $going without a mail choice and allows one switch', async ({ going, recorded, switchTo, changed }) => {
+    { going: true, recorded: 'Your spot is saved. See you on court.' },
+    { going: false, recorded: 'We marked you as not going. Maybe next time.' },
+  ])('lets a guest change a stored $going answer after choosing again', async ({ going, recorded }) => {
     const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
       'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going }),
       'POST /api/invites/rsvp': respond(200, { ...invite, going: !going }),
     });
     open('#t=abc.def');
 
     expect(await screen.findByText(recorded)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "I'm going" })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: "I'm not going" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
+    fireEvent.click(screen.getByRole('button', { name: going ? "I'm going" : "I'm not going" }));
     expect(sentChoices(fetchMock)).toEqual([]);
-
-    fireEvent.click(screen.getByRole('button', { name: switchTo }));
-    expect(await screen.findByText(changed)).toBeInTheDocument();
-    expect(window.location.hash).toBe('#t=abc.def');
+    fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
+    fireEvent.click(screen.getByRole('button', { name: going ? "I'm not going" : "I'm going" }));
+    expect(await screen.findByRole('heading', { name: going ? 'Until next time!' : 'Challenge accepted!' })).toBeInTheDocument();
     expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: !going }]);
   });
 
   it('shows both choices without a mail choice or a stored answer', async () => {
-    const fetchMock = stubApi({ 'POST /api/invites/rsvp/lookup': respond(200, invite) });
+    const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
+      'POST /api/invites/rsvp/lookup': respond(200, invite),
+    });
     open('#t=abc.def');
 
     expect(await screen.findByRole('button', { name: "I'm going" })).toBeInTheDocument();
@@ -236,11 +311,22 @@ describe('invitation link', () => {
     expect(sentChoices(fetchMock)).toEqual([]);
   });
 
+  it('has no top bar', async () => {
+    stubApi({ 'GET /api/me': respond(200, me), 'POST /api/invites/rsvp/lookup': respond(200, invite) });
+    open('#t=abc.def');
+
+    await screen.findByRole('button', { name: "I'm going" });
+    expect(screen.queryByRole('link', { name: /Home/ })).not.toBeInTheDocument();
+  });
+
   it.each([
     [404, 'This invitation link does not work. Open it from the latest mail.'],
     [410, 'This session has passed or been moved. Open the link in the latest mail.'],
   ])('explains a link that returns %i', async (status, message) => {
-    const fetchMock = stubApi({ 'POST /api/invites/rsvp/lookup': respond(status, { error: 'link no longer works' }) });
+    const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
+      'POST /api/invites/rsvp/lookup': respond(status, { error: 'link no longer works' }),
+    });
     open('#t=abc.def&a=yes');
 
     expect(await screen.findByText(message)).toBeInTheDocument();

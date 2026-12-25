@@ -3,6 +3,7 @@ export interface Me {
   email: string;
   name: string;
   pictureUrl: string | null;
+  restricted: boolean;
 }
 
 const CSRF_COOKIE = 'XSRF-TOKEN';
@@ -29,4 +30,10 @@ export async function signOut(): Promise<void> {
 
 export function startGoogleSignIn(): void {
   window.location.assign('/api/oauth2/authorization/google');
+}
+
+const MAIL_LOGIN_COOKIE = 'rsvp_login';
+
+export function markMailSignIn(): void {
+  document.cookie = `${MAIL_LOGIN_COOKIE}=1; path=/; max-age=600; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`;
 }

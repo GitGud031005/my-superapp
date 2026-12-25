@@ -90,7 +90,17 @@ function Module() {
             </div>
           </Panel>
         )}
-        {session.status === 'signed-in' && (
+        {session.status === 'signed-in' && session.me.restricted && (
+          <Panel title={t.rsvp.lockedTitle}>
+            <div className="phantom-ledger__stack">
+              <p>{t.rsvp.locked}</p>
+              <div>
+                <Button variant="primary" onClick={() => void handleSignOut()}>{t.session.signOut}</Button>
+              </div>
+            </div>
+          </Panel>
+        )}
+        {session.status === 'signed-in' && !session.me.restricted && (
           <>
             {signOutFailed && (
               <p role="alert" className="phantom-ledger__status">
@@ -106,7 +116,7 @@ function Module() {
 }
 
 export default function PhantomLedgerModule() {
-  // The link in an invitation mail works without signing in, so it must not go through the session check.
+  // The invitation page does its own sign-in, so it must not go through the ledger's session check.
   const rsvp = window.location.pathname.replace(/\/+$/, '') === '/ledger/rsvp';
   return (
     <I18nProvider className="p5r-scope p5r-viewport-scrollbar phantom-ledger">

@@ -9,6 +9,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.superapp.identity.CurrentUser;
 import com.superapp.invites.InviteTokens.Link;
 import com.superapp.invites.InvitesApi.AnswerInput;
 import com.superapp.invites.InvitesApi.Outbox;
@@ -81,13 +83,18 @@ class InviteController {
 
 	// POST, so the token stays out of access logs.
 	@PostMapping("/rsvp/lookup")
-	Rsvp lookup(@Valid @RequestBody TokenInput input) {
-		return service.lookup(link(input.token()));
+	Rsvp lookup(@Valid @RequestBody TokenInput input, Authentication authentication) {
+		return service.lookup(link(input.token()), guest(authentication));
 	}
 
 	@PostMapping("/rsvp")
-	Rsvp answer(@Valid @RequestBody AnswerInput input) {
-		return service.answer(link(input.token()), input.going());
+	Rsvp answer(@Valid @RequestBody AnswerInput input, Authentication authentication) {
+		return service.answer(link(input.token()), input.going(), guest(authentication));
+	}
+
+	private static CurrentUser guest(Authentication authentication) {
+		return CurrentUser.from(authentication)
+			.orElseThrow(() -> new InviteException(HttpStatus.FORBIDDEN, InvitesService.OTHER_ACCOUNT));
 	}
 
 	private void requireKey(String key) {

@@ -7,7 +7,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +48,8 @@ class InviteApiTests {
 	static final String KEY = "test-secret-0123456789-0123456789";
 
 	private static final String ADMIN = "/api/ledger/admin/badminton";
+
+	private static final String AN = "an@example.com";
 
 	private static final String WEDNESDAY = "2026-12-02";
 
@@ -190,8 +191,24 @@ class InviteApiTests {
 		return tokenIn(JsonPath.read(mailFor(pendingIds().getFirst()), "$.mails[0].text"));
 	}
 
+	private ResultActions signedPost(String url, String json, RequestPostProcessor signedIn) throws Exception {
+		return mvc.perform(post(url).with(signedIn)
+			.cookie(new Cookie("XSRF-TOKEN", "t"))
+			.header("X-XSRF-TOKEN", "t")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
 	private ResultActions answer(String token, boolean going) throws Exception {
-		return anonymousPost("/api/invites/rsvp", "{\"token\":\"%s\",\"going\":%s}".formatted(token, going));
+		return answer(token, going, user(AN));
+	}
+
+	private ResultActions answer(String token, boolean going, RequestPostProcessor signedIn) throws Exception {
+		return signedPost("/api/invites/rsvp", "{\"token\":\"%s\",\"going\":%s}".formatted(token, going), signedIn);
+	}
+
+	private ResultActions lookup(String token, RequestPostProcessor signedIn) throws Exception {
+		return signedPost("/api/invites/rsvp/lookup", "{\"token\":\"" + token + "\"}", signedIn);
 	}
 
 	@Test
@@ -204,6 +221,13 @@ class InviteApiTests {
 		anonymousPost("/api/invites/outbox/sent", "{\"memberId\":\"%s\",\"playDate\":\"%s\"}".formatted(UUID.randomUUID(), SATURDAY))
 			.andExpect(status().isUnauthorized());
 		anonymousPost("/api/invites/preview", "{\"email\":\"an@example.com\"}").andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void theAnswerEndpointsRefuseAnonymousRequests() throws Exception {
+		anonymousPost("/api/invites/rsvp", "{\"token\":\"x\",\"going\":true}").andExpect(status().is4xxClientError());
+		anonymousPost("/api/invites/rsvp/lookup", "{\"token\":\"x\"}").andExpect(status().is4xxClientError());
+		assertThat(jdbc.sql("SELECT count(*) FROM identity.spring_session").query(Long.class).single()).isZero();
 	}
 
 	@Test
@@ -296,7 +320,7 @@ class InviteApiTests {
 		String html = JsonPath.read(outbox, "$.mails[0].html");
 		String text = JsonPath.read(outbox, "$.mails[0].text");
 
-		assertThat(JsonPath.<String>read(outbox, "$.mails[0].subject")).isEqualTo("🏸 <b>An</b> ơi, nhận kèo cầu thứ Bảy?");
+		assertThat(JsonPath.<String>read(outbox, "$.mails[0].subject")).isEqualTo("Thư thách đấu");
 		assertThat(html).contains("Court &lt;b&gt;A&lt;/b&gt; &amp; B", "Thứ Bảy · 05/12", "19:00–21:00",
 				"https://app.example.com/ledger/rsvp#t=",
 				"https://www.google.com/maps/search/?api=1&amp;query=Court+%3Cb%3EA%3C%2Fb%3E+%26+B")
@@ -344,21 +368,38 @@ class InviteApiTests {
 	}
 
 	@Test
-	void theLinkWorksWithoutSigningInAndCanBeChanged() throws Exception {
+	void theLinkWorksForTheGoogleAccountThatReceivedItAndCanBeChanged() throws Exception {
 		enable();
-		recipient("An", "an@example.com");
+		recipient("An", AN);
 		String token = tokenForFirstMail();
 
-		anonymousPost("/api/invites/rsvp/lookup", "{\"token\":\"" + token + "\"}").andExpect(status().isOk())
-			.andExpect(header().doesNotExist("Set-Cookie"))
+		lookup(token, user(AN)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.name").value("An"))
 			.andExpect(jsonPath("$.playDate").value(SATURDAY))
 			.andExpect(jsonPath("$.venue").value("Court A"))
 			.andExpect(jsonPath("$.going").doesNotExist());
-		answer(token, true).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(true));
+		answer(token, true, user("An@Example.com")).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(true));
 		answer(token, false).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(false));
+	}
 
-		assertThat(jdbc.sql("SELECT count(*) FROM identity.spring_session").query(Long.class).single()).isZero();
+	@Test
+	void anotherGoogleAccountCannotReadOrAnswerTheLink() throws Exception {
+		enable();
+		String an = recipient("An", AN);
+		String token = tokenForFirstMail();
+		RequestPostProcessor unverified = oauth2Login().attributes((attributes) -> {
+			attributes.put("sub", "sub-unverified");
+			attributes.put("email", AN);
+			attributes.put("email_verified", false);
+		});
+
+		lookup(token, user("binh@example.com")).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("This invitation belongs to another Google account."));
+		answer(token, true, user("binh@example.com")).andExpect(status().isForbidden());
+		lookup(token, unverified).andExpect(status().isForbidden());
+		answer(token, true, unverified).andExpect(status().isForbidden());
+
+		adminGet().andExpect(jsonPath("$.members[0].id").value(an)).andExpect(jsonPath("$.members[0].going").value(nullValue()));
 	}
 
 	@Test
@@ -386,7 +427,7 @@ class InviteApiTests {
 			.andExpect(status().isOk());
 
 		answer(token, true).andExpect(status().isGone());
-		anonymousPost("/api/invites/rsvp/lookup", "{\"token\":\"" + token + "\"}").andExpect(status().isGone());
+		lookup(token, user(AN)).andExpect(status().isGone());
 	}
 
 	@Test
@@ -400,7 +441,7 @@ class InviteApiTests {
 		recipient("An", "an@example.com");
 
 		scriptPost("/api/invites/preview", "{\"email\":\"AN@example.com\"}").andExpect(status().isOk())
-			.andExpect(jsonPath("$.mails[0].subject").value("🏸 An ơi, nhận kèo cầu thứ Bảy?"));
+			.andExpect(jsonPath("$.mails[0].subject").value("Thư thách đấu"));
 		scriptPost("/api/invites/preview", "{\"email\":\"nobody@example.com\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.mails[0].to").value("nobody@example.com"));
 

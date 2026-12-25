@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 
 @Configuration(proxyBeanMethods = false)
@@ -37,6 +38,7 @@ class SecurityConfig {
 					response.getWriter().write("{\"error\":\"unauthenticated\"}");
 				}))
 			.requestCache(RequestCacheConfigurer::disable)
+			.addFilterBefore(new RestrictedSessionFilter(), AuthorizationFilter.class)
 			.csrf((csrf) -> csrf.spa());
 		return http.build();
 	}

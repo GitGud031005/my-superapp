@@ -2,6 +2,9 @@ package com.superapp.identity;
 
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -19,13 +22,15 @@ class MeController {
 	}
 
 	@GetMapping("/api/me")
-	MeResponse me(@AuthenticationPrincipal OAuth2User principal) {
+	MeResponse me(@AuthenticationPrincipal OAuth2User principal, HttpServletRequest request) {
 		AppUser user = users.findByGoogleSubject(principal.getName())
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-		return new MeResponse(user.id(), user.email(), user.displayName(), user.pictureUrl());
+		HttpSession session = request.getSession(false);
+		boolean restricted = session != null && Boolean.TRUE.equals(session.getAttribute(RestrictedSessionFilter.ATTRIBUTE));
+		return new MeResponse(user.id(), user.email(), user.displayName(), user.pictureUrl(), restricted);
 	}
 
-	record MeResponse(UUID id, String email, String name, String pictureUrl) {
+	record MeResponse(UUID id, String email, String name, String pictureUrl, boolean restricted) {
 
 	}
 
