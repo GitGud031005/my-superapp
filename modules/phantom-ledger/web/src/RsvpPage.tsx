@@ -7,7 +7,6 @@ import { FormError } from './FormParts';
 import { useLoad } from './hooks';
 import { useLang, useT } from './i18nContext';
 import { Loaded } from './Loaded';
-import { formatDate } from './money';
 
 const STASH_KEY = 'phantom-ledger.rsvp';
 
@@ -50,10 +49,10 @@ function removeMailChoice(token: string) {
   window.history.replaceState(window.history.state, '', `#${params}`);
 }
 
-function Card({ title, kicker, children }: { title: string; kicker?: string; children: ReactNode }) {
+function Card({ title, seal, children }: { title: string; seal?: string; children: ReactNode }) {
   return (
     <section className="phantom-ledger__rsvp-card" aria-labelledby="rsvp-title">
-      {kicker && <p className="phantom-ledger__rsvp-kicker">{kicker}</p>}
+      {seal && <span className="phantom-ledger__rsvp-seal">{seal}</span>}
       <h1 id="rsvp-title" className="phantom-ledger__rsvp-title">{title}</h1>
       {children}
     </section>
@@ -80,7 +79,10 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
   const saving = useRef(false);
   const autoStarted = useRef(false);
 
-  const weekday = t.badminton.days[(new Date(`${invite.playDate}T00:00:00Z`).getUTCDay() + 6) % 7];
+  const date = new Date(`${invite.playDate}T00:00:00Z`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', {
+    dateStyle: 'full',
+    timeZone: 'UTC',
+  });
 
   const answer = useCallback(async (choice: boolean) => {
     if (saving.current) return;
@@ -116,32 +118,34 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
     return () => document.removeEventListener('visibilitychange', sendWhenVisible);
   }, [answer, invite.going, suggested, token]);
 
-  const recorded = submission.status === 'idle' && going !== null && !editing;
-  const choosing = submission.status === 'idle' && !recorded;
+  const recorded = going !== null && (submission.status === 'idle' || editing);
   const title = recorded
     ? (going ? t.rsvp.acceptedTitle : t.rsvp.declinedTitle)
-    : t.rsvp.title(invite.name);
+    : t.rsvp.title;
 
-  let statusText;
-  switch (submission.status) {
-    case 'waiting': statusText = t.rsvp.waiting; break;
-    case 'saving': statusText = t.rsvp.recording; break;
-    case 'idle': statusText = recorded ? (going ? t.rsvp.recordedYes : t.rsvp.recordedNo) : t.rsvp.confirm; break;
-  }
+  const message = recorded ? (going ? t.rsvp.recordedYes : t.rsvp.recordedNo) : {
+    waiting: t.rsvp.waiting,
+    saving: t.rsvp.recording,
+    idle: t.rsvp.confirm,
+    failed: null,
+  }[submission.status];
 
   return (
-    <Card title={title} kicker={t.rsvp.kicker}>
-      {recorded && <p className="phantom-ledger__rsvp-greeting">{t.rsvp.greeting(invite.name)}</p>}
-      {statusText && <p role="status" className="phantom-ledger__rsvp-status">{statusText}</p>}
+    <Card title={title} seal={recorded ? (going ? t.rsvp.acceptedSeal : t.rsvp.declinedSeal) : t.rsvp.seal}>
+      <div className="phantom-ledger__rsvp-message">
+        {message && <p role="status" className={recorded ? 'phantom-ledger__rsvp-reply' : undefined}>{message}</p>}
+        <p className="phantom-ledger__rsvp-signature">{t.rsvp.kicker}</p>
+      </div>
       <dl className="phantom-ledger__rsvp-details">
         <div>
-          <dt>{t.rsvp.when}</dt>
+          <dt className="p5r-sr-only">{t.rsvp.when}</dt>
           <dd>
-            {weekday}, {formatDate(invite.playDate, lang)} · {invite.startTime}–{invite.endTime}
+            <time dateTime={invite.playDate}>{date}</time>
+            <strong>{invite.startTime}–{invite.endTime}</strong>
           </dd>
         </div>
         <div>
-          <dt>{t.rsvp.where}</dt>
+          <dt className="p5r-sr-only">{t.rsvp.where}</dt>
           <dd>
             {invite.venue}
             {invite.mapUrl && (
@@ -155,8 +159,24 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
           </dd>
         </div>
       </dl>
-      {recorded && (
-        <Button variant="dark" onClick={() => setEditing(true)}>{t.rsvp.change}</Button>
+      {submission.status === 'idle' && going === null && (
+        <div className="p5r-button-row phantom-ledger__rsvp-actions">
+          <Button variant="primary" onClick={() => void answer(true)}>{t.rsvp.yes}</Button>
+          <Button variant="dark" onClick={() => void answer(false)}>{t.rsvp.no}</Button>
+        </div>
+      )}
+      {recorded && submission.status !== 'failed' && (
+        <div className="phantom-ledger__rsvp-body phantom-ledger__rsvp-change">
+          <p id="rsvp-change-question" aria-hidden={!editing}>{going ? t.rsvp.switchToNo : t.rsvp.switchToYes}</p>
+          {!editing && <Button variant="dark" onClick={() => setEditing(true)}>{t.rsvp.change}</Button>}
+          {editing && submission.status === 'idle' && (
+            <div className="p5r-button-row phantom-ledger__rsvp-actions" role="group" aria-labelledby="rsvp-change-question">
+              <Button variant="primary" onClick={() => void answer(!going)}>{t.rsvp.confirmChange}</Button>
+              <Button variant="dark" autoFocus onClick={() => setEditing(false)}>{t.rsvp.cancelChange}</Button>
+            </div>
+          )}
+          {submission.status === 'saving' && <p role="status">{t.rsvp.recording}</p>}
+        </div>
       )}
       {submission.status === 'failed' && (
         <div className="phantom-ledger__rsvp-body">
@@ -166,12 +186,6 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
               {submission.choice ? t.rsvp.retryYes : t.rsvp.retryNo}
             </Button>
           </div>
-        </div>
-      )}
-      {choosing && (
-        <div className="p5r-button-row phantom-ledger__rsvp-actions">
-          <Button variant="primary" onClick={() => going === true ? setEditing(false) : void answer(true)}>{t.rsvp.yes}</Button>
-          <Button variant="dark" onClick={() => going === false ? setEditing(false) : void answer(false)}>{t.rsvp.no}</Button>
         </div>
       )}
     </Card>
@@ -277,5 +291,10 @@ export function RsvpPage() {
     content = <Invitation link={link} me={session.me} onSwitchAccount={() => void switchAccount()} />;
   }
 
-  return <div id="ledger-content" className="phantom-ledger__rsvp">{content}</div>;
+  return (
+    <>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Lora:ital,wght@0,400;0,600;1,500&display=swap" />
+      <div id="ledger-content" className="phantom-ledger__rsvp">{content}</div>
+    </>
+  );
 }

@@ -19,7 +19,7 @@ class BadmintonInvitationEmailTests {
 
 	@Test
 	void eachContentIdInTheHtmlHasAnInlinePng() {
-		var details = new BadmintonInvitationEmail.Details("An", LocalDate.of(2026, 12, 5),
+		var details = new BadmintonInvitationEmail.Details(LocalDate.of(2026, 12, 5),
 				LocalTime.of(19, 0), LocalTime.of(21, 0), "Court A", URI.create("https://example.com/court"),
 				URI.create("https://example.com/rsvp#a=yes"), URI.create("https://example.com/rsvp#a=no"));
 		var rendered = BadmintonInvitationEmail.render(details, BadmintonInvitationEmail.challengeFor(415L));

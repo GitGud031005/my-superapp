@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 160">
+  <defs>
+    <filter id="wash" x="-10%" y="-20%" width="120%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency=".045 .09" numOctaves="4" result="paper"/>
+      <feDisplacementMap in="SourceGraphic" in2="paper" scale="14" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#515648"/><stop offset="1" stop-color="#727a6a" stop-opacity=".03"/>
+    </linearGradient>
+    <g id="pine" fill="#363d32">
+      <path d="M0 0Q-4-18 0-39L2 0ZM-1-2 8-19 1-10ZM0-11-10-22 0-15Z"/>
+      <path d="M-1-44-4-38-11-35-3-35-5-31-14-26-7-27-10-24-1-26 0-24-9-21-13-21-19-17-8-18-10-16-1-20 5-18 14-19 9-23 4-24 3-28 11-27 9-30 5-31 2-36 7-36Z"/>
+    </g>
+    <path id="bird" d="M0 0Q6-1 10 4Q14-4 23-5Q14-2 10 7Q6 2 0 0Z" fill="#3e392c"/>
+  </defs>
+  <circle cx="366" cy="66" r="20" fill="#ba4630" opacity=".8"/>
+  <g filter="url(#wash)">
+    <path fill="url(#mist)" opacity=".4" d="M-5 59 35 20 42 33 51 32 65 54 74 51 89 68 98 66 110 81 144 92 178 73 187 78 207 66 225 82 246 71 258 74 283 52 293 49 299 56 311 50 350 84 363 85 394 51 416 50 446 15 459 28 485 6V112H-5Z"/>
+    <path fill="url(#mist)" opacity=".72" d="M-5 21 25 46 43 43 56 54 72 57 106 86 134 83 176 101 192 97 223 107 248 103 269 89 284 95 311 74 328 77 346 91 379 76 389 61 400 67 411 43 433 35 457 47 489 23V124H-5Z"/>
+    <path fill="url(#mist)" d="M-8 59 20 68 51 55 74 79 95 85 118 101 147 96 176 113 203 116 225 129H-8ZM482 36 457 66 428 78 414 68 392 94 366 102 348 97 324 116 277 121 254 128H490Z"/>
+    <path fill="#434b40" opacity=".6" d="M-6 93 25 88 49 100 65 97 95 111 136 116 169 125-3 124ZM495 91 457 83 413 105 398 103 368 119 331 124H487Z"/>
+  </g>
+  <g stroke="#596357" stroke-linecap="round" opacity=".5">
+    <path d="M8 122h169m-54 5h61m90-7h146m-111 4h169m-375 7h53m134 10h72m-144-4h33m-101 8h65m66-16h90m-293 12h82m152-9h49"/>
+    <path d="M4 154h87m53-4h24m29 4h77m11-4h46m-75 4h174m-98-16h22" stroke-width=".5"/>
+  </g>
+  <g fill="#33392f">
+    <path d="M0 107 24 113 40 111 75 127 111 133 115 139 149 147 170 152 102 150 142 158 172 160H0ZM480 107 450 109 423 124 402 123 393 131 366 138 339 143 369 145 335 150 315 153 368 154 350 160H480Z"/>
+    <use href="#pine" transform="translate(29 121) scale(1.32)"/>
+    <use href="#pine" transform="translate(57 124) scale(.9)"/>
+    <use href="#pine" transform="translate(80 132) scale(.68)"/>
+    <use href="#pine" transform="translate(92 136) scale(.48)"/>
+    <use href="#pine" transform="translate(438 126) scale(1.13)"/>
+    <use href="#pine" transform="translate(457 119) scale(1.59)"/>
+    <use href="#pine" transform="translate(409 131) scale(.76)"/>
+    <use href="#pine" transform="translate(386 137) scale(.42)"/>
+  </g>
+  <use href="#bird" transform="translate(86 42) scale(.7)"/>
+  <use href="#bird" transform="translate(105 30) scale(.9)"/>
+  <use href="#bird" transform="translate(130 39) scale(.5)"/>
+  <g fill="#38362c">
+    <path d="M180 129Q209 135 239 128L230 135 191 135Z"/>
+    <path d="M197 131Q197 116 211 118Q222 118 224 131ZM225 120l3-5 4 15h-7Z"/>
+    <path d="m222 116 6-4 7 4Z"/>
+    <path stroke="#38362c" d="m224 119 24 17"/>
+    <path d="M191 138h48l-21 1Z" opacity=".5"/>
+  </g>
+</svg>

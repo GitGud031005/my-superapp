@@ -37,8 +37,7 @@ class InviteMail {
 		LocalDate playDate = request.playDate();
 		UUID memberId = contact.id();
 		String link = publicUrl + "/ledger/rsvp#t=" + tokens.sign(new Link(memberId, playDate));
-		String name = contact.name().replaceAll("\\p{Cc}+", " ").strip();
-		var details = new BadmintonInvitationEmail.Details(name.isEmpty() ? "bạn" : name, playDate,
+		var details = new BadmintonInvitationEmail.Details(playDate,
 				schedule.startTime(), schedule.endTime(), schedule.venue(), mapUrl(schedule), URI.create(link + "&a=yes"),
 				URI.create(link + "&a=no"));
 		long seed = memberId.getMostSignificantBits() ^ memberId.getLeastSignificantBits()

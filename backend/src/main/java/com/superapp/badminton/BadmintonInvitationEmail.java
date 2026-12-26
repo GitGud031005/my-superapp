@@ -24,7 +24,6 @@ public final class BadmintonInvitationEmail {
     private BadmintonInvitationEmail() {}
 
     public record Details(
-            String recipientName,
             LocalDate date,
             LocalTime startTime,
             LocalTime endTime,
@@ -33,7 +32,6 @@ public final class BadmintonInvitationEmail {
             URI acceptUrl,
             URI declineUrl) {
         public Details {
-            recipientName = requiredText(recipientName, 120);
             venueName = requiredText(venueName, 200);
             Objects.requireNonNull(date);
             Objects.requireNonNull(startTime);
@@ -93,8 +91,6 @@ public final class BadmintonInvitationEmail {
                 PHANTOM TROUPE
                 %s
 
-                Gửi %s,
-
                 Ngày đánh: %s
                 Giờ lên sân: %s
                 Địa điểm: %s
@@ -109,7 +105,7 @@ public final class BadmintonInvitationEmail {
                 TÁI BÚT
                 %s
                 %s
-                """.formatted(subject, details.recipientName(), date, time, details.venueName(), details.mapsUrl(), letter,
+                """.formatted(subject, date, time, details.venueName(), details.mapsUrl(), letter,
                 ACCEPT, details.acceptUrl(), DECLINE, details.declineUrl(), POST_SCRIPT_FIRST, POST_SCRIPT_LAST);
 
         String html = """

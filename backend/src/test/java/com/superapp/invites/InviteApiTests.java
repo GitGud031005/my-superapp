@@ -312,7 +312,7 @@ class InviteApiTests {
 	}
 
 	@Test
-	void fillsTheMailAndEscapesTheVenue() throws Exception {
+	void omitsTheRecipientNameAndEscapesTheVenue() throws Exception {
 		adminPut(ADMIN + "/schedule", schedule(true, "Court <b>A</b> & B", "19:00", "21:00", ""))
 			.andExpect(status().isOk());
 		String id = recipient("<b>An</b>", "an@example.com");
@@ -325,7 +325,7 @@ class InviteApiTests {
 				"https://app.example.com/ledger/rsvp#t=",
 				"https://www.google.com/maps/search/?api=1&amp;query=Court+%3Cb%3EA%3C%2Fb%3E+%26+B")
 			.doesNotContain("<b>An</b>", "&lt;b&gt;An&lt;/b&gt;", "{{");
-		assertThat(text).contains("<b>An</b>", "Court <b>A</b> & B").doesNotContain("{{");
+		assertThat(text).contains("Court <b>A</b> & B").doesNotContain("<b>An</b>", "&lt;b&gt;An&lt;/b&gt;", "{{");
 
 		Map<String, String> inline = JsonPath.read(outbox, "$.mails[0].inline");
 		Map<String, String> images = JsonPath.read(outbox, "$.images");
