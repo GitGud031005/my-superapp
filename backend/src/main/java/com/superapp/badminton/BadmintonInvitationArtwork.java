@@ -26,6 +26,8 @@ import static java.awt.Color.WHITE;
 
 final class BadmintonInvitationArtwork {
     private static final int WIDTH = 1240;
+    private static final int HEADLINE_HEIGHT = 138;
+    private static final int HEADLINE_PADDING = 10;
     private static final int MESSAGE_TOP = 256;
     private static final Color RED = new Color(0xff0000);
     private static final Color DARK_RED = new Color(0xa10014);
@@ -129,22 +131,28 @@ final class BadmintonInvitationArtwork {
         }
     }
 
-    private static void headline(Graphics2D graphics, String text, int x, int y, boolean invert) {
-        String[] pieces = text.split(" ", 2);
-        graphics.setFont(DISPLAY.deriveFont(108f));
-        int textWidth = graphics.getFontMetrics().stringWidth(text);
-        if (textWidth > 565) {
-            graphics.setFont(DISPLAY.deriveFont(108f * 565 / textWidth));
+    static void headline(Graphics2D graphics, String text, int x, int y, boolean invert) {
+        var font = DISPLAY.deriveFont(108f);
+        var context = graphics.getFontRenderContext();
+        var line = new TextLayout(text, font, context);
+        double scale = Math.min(565 / line.getAdvance(),
+                (HEADLINE_HEIGHT - 2 * HEADLINE_PADDING) / line.getBounds().getHeight());
+        if (scale < 1) {
+            font = font.deriveFont((float) (font.getSize2D() * scale));
+            line = new TextLayout(text, font, context);
         }
+        // Center the ink, including Vietnamese tone marks, on one baseline across both tiles.
+        float baseline = (float) (y + HEADLINE_HEIGHT / 2.0 - line.getBounds().getCenterY());
         boolean dark = !invert;
-        for (String piece : pieces) {
-            int tileWidth = graphics.getFontMetrics().stringWidth(piece) + 31;
+        for (String piece : text.split(" ", 2)) {
+            var word = new TextLayout(piece, font, context);
+            int tileWidth = Math.round(word.getAdvance()) + 31;
             graphics.setColor(new Color(90, 0, 10, 200));
-            graphics.fillRect(x + 9, y + 10, tileWidth, 138);
+            graphics.fillRect(x + 9, y + 10, tileWidth, HEADLINE_HEIGHT);
             graphics.setColor(dark ? BLACK : PAPER);
-            graphics.fillRect(x, y, tileWidth, 138);
+            graphics.fillRect(x, y, tileWidth, HEADLINE_HEIGHT);
             graphics.setColor(dark ? WHITE : BLACK);
-            centered(graphics, piece, x + tileWidth / 2, y + 99);
+            word.draw(graphics, x + (tileWidth - word.getAdvance()) / 2, baseline);
             x += tileWidth;
             dark = !dark;
         }

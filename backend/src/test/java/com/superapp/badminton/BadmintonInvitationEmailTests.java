@@ -2,6 +2,7 @@ package com.superapp.badminton;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -9,8 +10,35 @@ import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class BadmintonInvitationEmailTests {
+
+	@ParameterizedTest
+	@ValueSource(strings = { "KÈO CẦU", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY", "CHỦ NHẬT" })
+	void headlineLeavesRoomForVietnameseMarksAboveAndBelow(String text) {
+		var image = new BufferedImage(700, 138, BufferedImage.TYPE_INT_ARGB);
+		var graphics = image.createGraphics();
+		try {
+			BadmintonInvitationArtwork.headline(graphics, text, 0, 0, false);
+		}
+		finally {
+			graphics.dispose();
+		}
+
+		// Only check the opaque tiles, excluding the translucent drop shadow.
+		int width = 0;
+		while (width < image.getWidth() && image.getRGB(width, 0) >>> 24 == 255) {
+			width++;
+		}
+		assertThat(width).isPositive();
+		var edge = image.getRGB(0, 0, width, 1, null, 0, width);
+		for (int y = 0; y < 6; y++) {
+			assertThat(image.getRGB(0, y, width, 1, null, 0, width)).isEqualTo(edge);
+			assertThat(image.getRGB(0, image.getHeight() - 1 - y, width, 1, null, 0, width)).isEqualTo(edge);
+		}
+	}
 
 	@Test
 	void aSeedAlwaysPicksTheSameLetter() {
