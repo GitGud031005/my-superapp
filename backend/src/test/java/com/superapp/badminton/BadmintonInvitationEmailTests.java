@@ -68,8 +68,7 @@ class BadmintonInvitationEmailTests {
 		var rendered = invitation();
 		var ids = rendered.inlineImages().stream().map(BadmintonInvitationEmail.InlineImage::contentId).toList();
 
-		assertThat(ids).containsExactlyInAnyOrder("badminton-poster", "badminton-challenge", "badminton-accept",
-				"badminton-decline");
+		assertThat(ids).containsExactlyInAnyOrder("an-tich", "mat-thu", "badminton-accept", "badminton-decline");
 		assertThat(Pattern.compile("cid:([a-z-]+)").matcher(rendered.html()).results().map(MatchResult::group)
 			.map((cid) -> cid.substring(4)).toList()).containsExactlyInAnyOrderElementsOf(ids);
 		assertThat(rendered.inlineImages()).allSatisfy((image) -> assertThat(image.png()).startsWith((byte) 0x89,
@@ -79,7 +78,7 @@ class BadmintonInvitationEmailTests {
 	@Test
 	void accessingAnInlineImageCannotChangeTheCachedPoster() {
 		var original = BadmintonInvitationArtwork.poster("Thứ Bảy");
-		var image = new BadmintonInvitationEmail.InlineImage("badminton-poster", original);
+		var image = new BadmintonInvitationEmail.InlineImage("an-tich", original);
 		byte[] bytes = image.png();
 		bytes[0] = 0;
 		assertThat(BadmintonInvitationArtwork.poster("Thứ Bảy")).isSameAs(original);

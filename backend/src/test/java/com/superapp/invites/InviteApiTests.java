@@ -353,12 +353,12 @@ class InviteApiTests {
 	void theSameLetterIsUsedForTheNextDaysReminder() throws Exception {
 		enable();
 		String id = recipient("An", "an@example.com");
-		var first = JsonPath.<String>read(mailFor(id), "$.images['badminton-challenge']");
+		var first = JsonPath.<String>read(mailFor(id), "$.images['mat-thu']");
 		markSent(id);
 		assertThat(JsonPath.<List<?>>read(mailFor(id), "$.mails")).isEmpty();
 
 		today(FRIDAY);
-		assertThat(JsonPath.<String>read(mailFor(id), "$.images['badminton-challenge']")).isEqualTo(first);
+		assertThat(JsonPath.<String>read(mailFor(id), "$.images['mat-thu']")).isEqualTo(first);
 	}
 
 	@Test
@@ -458,6 +458,8 @@ class InviteApiTests {
 		recipient("An", "an@example.com");
 
 		scriptPost("/api/invites/preview", "{\"email\":\"AN@example.com\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.mails[0].inline['an-tich']").value("an-tich"))
+			.andExpect(jsonPath("$.mails[0].inline['mat-thu']").value("mat-thu"))
 			.andExpect(jsonPath("$.mails[0].subject").value("Thư thách đấu"));
 		scriptPost("/api/invites/preview", "{\"email\":\"nobody@example.com\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.mails[0].to").value("nobody@example.com"));

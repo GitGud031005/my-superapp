@@ -84,9 +84,10 @@ public final class BadmintonInvitationEmail {
         String time = details.startTime().format(TIME) + "–" + details.endTime().format(TIME);
         String subject = "Thư thách đấu";
         String letter = challenge.opening() + "\n" + challenge.message() + "\n— " + challenge.signature();
+        // Apps Script also uses each content ID as the attachment filename in Gmail.
         List<InlineImage> images = List.of(
-                new InlineImage("badminton-poster", BadmintonInvitationArtwork.poster(day)),
-                new InlineImage("badminton-challenge", BadmintonInvitationArtwork.challenge(challenge)),
+                new InlineImage("an-tich", BadmintonInvitationArtwork.poster(day)),
+                new InlineImage("mat-thu", BadmintonInvitationArtwork.challenge(challenge)),
                 new InlineImage("badminton-accept", BadmintonInvitationArtwork.button(ACCEPT, true)),
                 new InlineImage("badminton-decline", BadmintonInvitationArtwork.button(DECLINE, false)));
         String plainText = """
