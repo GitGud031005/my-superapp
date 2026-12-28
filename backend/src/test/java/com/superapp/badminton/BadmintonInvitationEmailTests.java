@@ -45,12 +45,27 @@ class BadmintonInvitationEmailTests {
 		assertThat(BadmintonInvitationEmail.challengeFor(415L)).isEqualTo(BadmintonInvitationEmail.challengeFor(415L));
 	}
 
-	@Test
-	void eachContentIdInTheHtmlHasAnInlinePng() {
+	private static BadmintonInvitationEmail.Rendered invitation() {
 		var details = new BadmintonInvitationEmail.Details(LocalDate.of(2026, 12, 5),
 				LocalTime.of(19, 0), LocalTime.of(21, 0), "Court A", URI.create("https://example.com/court"),
 				URI.create("https://example.com/rsvp#a=yes"), URI.create("https://example.com/rsvp#a=no"));
-		var rendered = BadmintonInvitationEmail.render(details, BadmintonInvitationEmail.challengeFor(415L));
+		return BadmintonInvitationEmail.render(details, BadmintonInvitationEmail.challengeFor(415L));
+	}
+
+	@Test
+	void blankInboxPreviewPrecedesTheVisibleLetterAndStaysOutOfPlainText() {
+		var rendered = invitation();
+		assertThat(rendered.subject()).isEqualTo("Thư thách đấu");
+		assertThat(rendered.html()).containsPattern(
+				"<body[^>]*>\\s*<div aria-hidden=\"true\" style=\"display:none[^\"]*\">(?:&#847;&zwnj;&nbsp;){80,}</div>\\s*<table");
+		assertThat(rendered.html()).contains("PHANTOM TROUPE", "19:00–21:00", "Court A",
+				"href=\"https://example.com/rsvp#a=yes\"", "href=\"https://example.com/rsvp#a=no\"");
+		assertThat(rendered.plainText()).startsWith("PHANTOM TROUPE").doesNotContain("&zwnj;", "&#847;", "&nbsp;");
+	}
+
+	@Test
+	void eachContentIdInTheHtmlHasAnInlinePng() {
+		var rendered = invitation();
 		var ids = rendered.inlineImages().stream().map(BadmintonInvitationEmail.InlineImage::contentId).toList();
 
 		assertThat(ids).containsExactlyInAnyOrder("badminton-poster", "badminton-challenge", "badminton-accept",

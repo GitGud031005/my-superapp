@@ -20,6 +20,8 @@ public final class BadmintonInvitationEmail {
             "Chiến thư này sẽ quay trở lại vào ngày mai cho đến khi có câu trả lời.";
     private static final String ACCEPT = "tiếp chiêu!!!";
     private static final String DECLINE = "cáo lui...";
+    // Fill the inbox snippet before clients can pull in the schedule. Ordinary spaces collapse.
+    private static final String BLANK_PREHEADER = "&#847;&zwnj;&nbsp;".repeat(96);
 
     private BadmintonInvitationEmail() {}
 
@@ -113,6 +115,7 @@ public final class BadmintonInvitationEmail {
                 <html lang="vi">
                 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
                 <body style="margin:0;padding:0;background-color:#eeeceb;color:#0b0b0b;font-family:Arial,sans-serif">
+                  <div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;font-size:0;line-height:0;opacity:0;mso-hide:all">%s</div>
                   <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="background-color:#eeeceb">
                     <tr><td align="center" style="padding:20px 10px">
                       <table role="presentation" width="100%%" cellspacing="0" cellpadding="0"
@@ -160,6 +163,7 @@ public final class BadmintonInvitationEmail {
                 </body>
                 </html>
                 """.formatted(
+                BLANK_PREHEADER,
                 image(images.get(0), "Kèo cầu " + day, 634),
                 escape(date), escape(time), escape(details.venueName()), escape(details.mapsUrl().toASCIIString()),
                 image(images.get(1), "Chiến Thư. " + letter.replace('\n', ' '), 640),
