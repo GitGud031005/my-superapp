@@ -157,7 +157,7 @@ describe('invitation link', () => {
     open('');
 
     expect(await screen.findByText(en.rsvp.recordedNo)).toBeInTheDocument();
-    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false }]);
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false, onlyIfUnanswered: true }]);
     expect(sessionStorage.getItem('phantom-ledger.rsvp')).toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe('invitation link', () => {
   ])('automatically records $choice once and removes the mail choice', async ({ choice, going, confirmation }) => {
     const fetchMock = stubApi({
       'GET /api/me': respond(200, me),
-      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: !going, mapUrl: 'https://example.com/court' }),
+      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, mapUrl: 'https://example.com/court' }),
       'POST /api/invites/rsvp': respond(200, { ...invite, going }),
     });
     open(`#t=abc.def&a=${choice}&source=mail`);
@@ -209,7 +209,7 @@ describe('invitation link', () => {
     expect(window.history.state).toEqual({ from: 'mail' });
 
     fireEvent(document, new Event('visibilitychange'));
-    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going }]);
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going, onlyIfUnanswered: true }]);
   });
 
   it.each([
@@ -257,26 +257,49 @@ describe('invitation link', () => {
     visibility.mockReturnValue('visible');
     fireEvent(document, new Event('visibilitychange'));
     fireEvent(document, new Event('visibilitychange'));
-    expect(screen.getByText('Recording your answer…')).toBeInTheDocument();
+    expect(await screen.findByText('Recording your answer…')).toBeInTheDocument();
     expect(screen.queryByText(en.rsvp.recordedYes)).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def&a=yes');
-    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: true }]);
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: true, onlyIfUnanswered: true }]);
 
     await act(async () => { resolveResponse(respond(200, { ...invite, going: true })); });
     expect(screen.getByText(en.rsvp.recordedYes)).toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def');
   });
 
-  it('confirms a matching stored answer without posting it again', async () => {
+  it.each([
+    { choice: 'yes', going: true },
+    { choice: 'yes', going: false },
+    { choice: 'no', going: true },
+    { choice: 'no', going: false },
+  ])('opens the saved answer ($going) from a $choice link without reposting', async ({ choice, going }) => {
     const fetchMock = stubApi({
       'GET /api/me': respond(200, me),
-      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going: false }),
+      'POST /api/invites/rsvp/lookup': respond(200, { ...invite, going }),
     });
-    open('#t=abc.def&a=no');
+    open(`#t=abc.def&a=${choice}`);
 
-    expect(await screen.findByText(en.rsvp.recordedNo)).toBeInTheDocument();
+    expect(await screen.findByText(going ? en.rsvp.recordedYes : en.rsvp.recordedNo)).toBeInTheDocument();
     await waitFor(() => expect(window.location.hash).toBe('#t=abc.def'));
     expect(sentChoices(fetchMock)).toEqual([]);
+  });
+
+  it('shows the opening status until lookup finishes and respects a reply from another tab', async () => {
+    let resolveLookup!: () => void;
+    const pending = new Promise<void>((resolve) => { resolveLookup = resolve; });
+    const fetchMock = stubApi({
+      'GET /api/me': respond(200, me),
+      'POST /api/invites/rsvp/lookup': async () => { await pending; return respond(200, invite); },
+      'POST /api/invites/rsvp': respond(200, { ...invite, going: false }),
+    });
+    open('#t=abc.def&a=yes', 'vi');
+    expect(screen.getByRole('status')).toHaveTextContent('Đang mở thư…');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/invites/rsvp/lookup', expect.anything()));
+    expect(screen.getByRole('status')).toHaveTextContent('Đang mở thư…');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    await act(async () => { resolveLookup(); });
+    expect(await screen.findByRole('heading', { name: 'Hậu hội hữu kỳ' })).toBeInTheDocument();
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: true, onlyIfUnanswered: true }]);
   });
 
   it('reports a failed submission and only retries the same choice on request', async () => {
@@ -294,15 +317,15 @@ describe('invitation link', () => {
     expect(screen.queryByText(en.rsvp.recordedNo)).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def&a=no');
     fireEvent(document, new Event('visibilitychange'));
-    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false }]);
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: false, onlyIfUnanswered: true }]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry: not going' }));
     expect(await screen.findByText(en.rsvp.recordedNo)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#t=abc.def');
     expect(sentChoices(fetchMock)).toEqual([
-      { token: 'abc.def', going: false },
-      { token: 'abc.def', going: false },
+      { token: 'abc.def', going: false, onlyIfUnanswered: true },
+      { token: 'abc.def', going: false, onlyIfUnanswered: true },
     ]);
   });
 
@@ -332,7 +355,7 @@ describe('invitation link', () => {
     expect(await screen.findByRole('heading', { name: going ? 'Until next time!' : 'Challenge accepted!' })).toBeInTheDocument();
     expect(screen.getByText(going ? en.rsvp.recordedNo : en.rsvp.recordedYes)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change my answer' })).toBeInTheDocument();
-    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: !going }]);
+    expect(sentChoices(fetchMock)).toEqual([{ token: 'abc.def', going: !going, onlyIfUnanswered: false }]);
   });
 
   it('keeps the saved reply visible if a change fails and switches after retrying', async () => {

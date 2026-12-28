@@ -193,4 +193,5 @@ export const saveInviteSchedule = (schedule: InviteSchedule) => request<Invites>
 export const setReceivesInvites = (id: string, receives: boolean) =>
   request<Invites>('PUT', `${BADMINTON}/members/${id}`, null, { receives });
 export const lookupRsvp = (token: string) => request<Rsvp>('POST', '/api/invites/rsvp/lookup', null, { token });
-export const answerRsvp = (token: string, going: boolean) => request<Rsvp>('POST', '/api/invites/rsvp', null, { token, going });
+export const answerRsvp = (token: string, going: boolean, onlyIfUnanswered: boolean) =>
+  request<Rsvp>('POST', '/api/invites/rsvp', null, { token, going, onlyIfUnanswered });

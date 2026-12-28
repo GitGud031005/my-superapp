@@ -383,6 +383,23 @@ class InviteApiTests {
 	}
 
 	@Test
+	void staleMailChoicesCannotOverwriteTheFirstAnswerOrAnExplicitChange() throws Exception {
+		enable();
+		String id = recipient("An", AN);
+		String token = tokenForFirstMail();
+		markSent(id);
+		String first = "{\"token\":\"%s\",\"going\":%s,\"onlyIfUnanswered\":true}";
+
+		signedPost("/api/invites/rsvp", first.formatted(token, false), user(AN))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.going").value(false));
+		signedPost("/api/invites/rsvp", first.formatted(token, true), user(AN))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.going").value(false));
+		answer(token, true).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(true));
+		signedPost("/api/invites/rsvp", first.formatted(token, false), user(AN))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.going").value(true));
+	}
+
+	@Test
 	void anotherGoogleAccountCannotReadOrAnswerTheLink() throws Exception {
 		enable();
 		String an = recipient("An", AN);

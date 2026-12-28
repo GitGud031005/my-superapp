@@ -77,11 +77,18 @@ class InvitesRepository {
 				""").param("id", memberId).param("date", playDate).param("sentOn", sentOn).update();
 	}
 
-	void answer(UUID memberId, LocalDate playDate, boolean going) {
+	void answer(UUID memberId, LocalDate playDate, boolean going, boolean onlyIfUnanswered) {
+		// A reminder can already have created the row. Check the reply under the upsert lock.
 		jdbc.sql("""
-				INSERT INTO invites.invitation (member_id, play_date, going, answered_at) VALUES (:id, :date, :going, now())
+				INSERT INTO invites.invitation AS current_invite (member_id, play_date, going, answered_at)
+				VALUES (:id, :date, :going, now())
 				ON CONFLICT (member_id, play_date) DO UPDATE SET going = :going, answered_at = now()
-				""").param("id", memberId).param("date", playDate).param("going", going).update();
+				WHERE NOT :onlyIfUnanswered OR current_invite.going IS NULL
+				""").param("id", memberId)
+			.param("date", playDate)
+			.param("going", going)
+			.param("onlyIfUnanswered", onlyIfUnanswered)
+			.update();
 	}
 
 }

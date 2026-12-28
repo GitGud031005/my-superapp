@@ -241,6 +241,7 @@ export const en = {
   rsvp: {
     kicker: 'Phantom Troupe',
     seal: 'Challenge',
+    opening: 'Opening the letter…',
     acceptedSeal: 'Accepted',
     declinedSeal: 'Declined',
     title: 'Your reply',
@@ -554,6 +555,7 @@ export const vi: Strings = {
   rsvp: {
     kicker: 'Phantom Troupe',
     seal: 'Thư thách đấu',
+    opening: 'Đang mở thư…',
     acceptedSeal: 'Tiếp chiêu',
     declinedSeal: 'Cáo lui',
     title: 'Hồi âm',

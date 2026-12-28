@@ -89,7 +89,7 @@ class InviteController {
 
 	@PostMapping("/rsvp")
 	Rsvp answer(@Valid @RequestBody AnswerInput input, Authentication authentication) {
-		return service.answer(link(input.token()), input.going(), guest(authentication));
+		return service.answer(link(input.token()), input.going(), Boolean.TRUE.equals(input.onlyIfUnanswered()), guest(authentication));
 	}
 
 	private static CurrentUser guest(Authentication authentication) {

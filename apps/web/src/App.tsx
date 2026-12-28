@@ -1,3 +1,4 @@
+import { RsvpFallback } from '@superapp/phantom-ledger-web/rsvp-loading';
 import { lazy, Suspense } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router';
 import { Home } from './Home';
@@ -31,7 +32,9 @@ export function App() {
           <Route
             path="/ledger/*"
             element={
-              <Suspense fallback={<p className="shell-status">Loading…</p>}>
+              <Suspense fallback={pathname.replace(/\/+$/, '') === '/ledger/rsvp'
+                ? <RsvpFallback />
+                : <p className="shell-status">Loading…</p>}>
                 <PhantomLedger />
               </Suspense>
             }

@@ -1,0 +1,78 @@
+.phantom-ledger__rsvp {
+  --letter-ink: #30261e;
+  --letter-red: #922b1c;
+  --letter-gold: #997746;
+  --letter-paper: #fcf3dc;
+  --letter-script: 'Dancing Script', 'Segoe Script', Georgia, cursive;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: clamp(12px, 2.5vh, 36px) clamp(10px, 3vw, 32px);
+  background: url('./paper.svg?inline'), radial-gradient(ellipse at center, #43382d, #181512 78%);
+}
+
+.phantom-ledger__opening {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  inline-size: min(100%, 330px);
+  font: italic 500 18px / 1.5 Georgia, 'Times New Roman', serif;
+  letter-spacing: .035em;
+  text-align: center;
+  color: var(--letter-paper);
+}
+
+.phantom-ledger__envelope {
+  display: grid;
+  place-items: center;
+  inline-size: 85%;
+  aspect-ratio: 2 / 1;
+  margin-block-end: 8px;
+  background:
+    url('./plum.svg?inline') top left / 32% auto no-repeat,
+    url('./paper.svg?inline'),
+    url('./folds.svg?inline') center / cover,
+    #ecd6a9;
+  box-shadow: 0 14px 26px #0d08068c, 0 2px 1px #9c784a;
+  transform: rotate(-3deg);
+}
+
+.phantom-ledger__envelope::after {
+  content: '';
+  inline-size: 22%;
+  aspect-ratio: 1;
+  background: url('./shuttle-seal.svg?inline') center / contain no-repeat;
+  filter: drop-shadow(0 2px 1px #6c310c55);
+  translate: 0 12%;
+}
+
+.phantom-ledger__opening::after {
+  content: '';
+  inline-size: 48%;
+  block-size: 10px;
+  margin-block-start: -10px;
+  background:
+    linear-gradient(100deg, transparent 38%, #fff0bf, transparent 62%) 100% / 260% 1px no-repeat,
+    linear-gradient(90deg, transparent, #c69c64, transparent) center / 100% 1px no-repeat,
+    linear-gradient(45deg, transparent 25%, #ddb880 25% 75%, transparent 75%) center / 9px 9px no-repeat;
+  clip-path: polygon(0 45%, 47% 45%, 50% 0, 53% 45%, 100% 45%, 100% 55%, 53% 55%, 50% 100%, 47% 55%, 0 55%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .phantom-ledger__envelope {
+    animation: phantom-ledger-float calc(var(--duration-slow, 320ms) * 8) ease-in-out infinite;
+  }
+
+  .phantom-ledger__opening::after {
+    animation: phantom-ledger-glint calc(var(--duration-slow, 320ms) * 5) ease-in-out infinite;
+  }
+}
+
+@keyframes phantom-ledger-float {
+  50% { transform: translateY(-7px) rotate(-1deg); }
+}
+
+@keyframes phantom-ledger-glint {
+  to { background-position: 0% center, center, center; }
+}

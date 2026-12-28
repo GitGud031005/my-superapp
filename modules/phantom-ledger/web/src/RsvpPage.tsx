@@ -7,6 +7,7 @@ import { FormError } from './FormParts';
 import { useLoad } from './hooks';
 import { useLang, useT } from './i18nContext';
 import { Loaded } from './Loaded';
+import { RsvpLoading } from './RsvpLoading';
 
 const STASH_KEY = 'phantom-ledger.rsvp';
 
@@ -74,7 +75,7 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
   const [going, setGoing] = useState(invite.going ?? null);
   const [editing, setEditing] = useState(false);
   const [submission, setSubmission] = useState<Submission>({
-    status: suggested !== null && suggested !== going ? 'waiting' : 'idle',
+    status: suggested !== null && going === null ? 'waiting' : 'idle',
   });
   const saving = useRef(false);
   const autoStarted = useRef(false);
@@ -89,7 +90,7 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
     saving.current = true;
     setSubmission({ status: 'saving' });
     try {
-      const saved = await answerRsvp(token, choice);
+      const saved = await answerRsvp(token, choice, going === null);
       removeMailChoice(token);
       setGoing(saved.going);
       setEditing(false);
@@ -99,11 +100,11 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
     } finally {
       saving.current = false;
     }
-  }, [token]);
+  }, [token, going]);
 
   useEffect(() => {
     if (suggested === null) return;
-    if (suggested === invite.going) {
+    if (invite.going != null) {
       removeMailChoice(token);
       return;
     }
@@ -118,17 +119,18 @@ function Answer({ link, invite }: { link: Link; invite: Rsvp }) {
     return () => document.removeEventListener('visibilitychange', sendWhenVisible);
   }, [answer, invite.going, suggested, token]);
 
-  const recorded = going !== null && (submission.status === 'idle' || editing);
+  if (submission.status === 'waiting' || (submission.status === 'saving' && going === null)) {
+    const hidden = submission.status === 'waiting' && document.visibilityState !== 'visible';
+    return <RsvpLoading message={hidden ? t.rsvp.waiting : t.rsvp.recording} />;
+  }
+
+  const recorded = going !== null;
   const title = recorded
     ? (going ? t.rsvp.acceptedTitle : t.rsvp.declinedTitle)
     : t.rsvp.title;
 
-  const message = recorded ? (going ? t.rsvp.recordedYes : t.rsvp.recordedNo) : {
-    waiting: t.rsvp.waiting,
-    saving: t.rsvp.recording,
-    idle: t.rsvp.confirm,
-    failed: null,
-  }[submission.status];
+  const message = recorded ? (going ? t.rsvp.recordedYes : t.rsvp.recordedNo)
+    : submission.status === 'idle' ? t.rsvp.confirm : null;
 
   return (
     <Card title={title} seal={recorded ? (going ? t.rsvp.acceptedSeal : t.rsvp.declinedSeal) : t.rsvp.seal}>
@@ -198,6 +200,7 @@ function Invitation({ link, me, onSwitchAccount }: { link: Link; me: Me; onSwitc
   const { load, reload } = useLoad(useCallback(() => lookupRsvp(token), [token]));
   const status = load.status === 'error' && load.error instanceof ApiError ? load.error.status : null;
 
+  if (load.status === 'loading') return <RsvpLoading message={t.rsvp.opening} />;
   if (status === 404 || status === 410) {
     return (
       <Notice title={status === 410 ? t.rsvp.expiredTitle : t.rsvp.invalidTitle}>
@@ -266,7 +269,7 @@ export function RsvpPage() {
       </Notice>
     );
   } else if (session.status === 'loading') {
-    content = <p role="status" className="phantom-ledger__status">{t.session.checking}</p>;
+    content = <RsvpLoading message={t.rsvp.opening} />;
   } else if (session.status === 'error') {
     content = (
       <Notice title={t.session.offlineTitle}>

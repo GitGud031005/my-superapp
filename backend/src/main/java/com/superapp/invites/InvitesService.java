@@ -187,9 +187,9 @@ class InvitesService {
 				schedule.mapUrl(), invitation == null ? null : invitation.going());
 	}
 
-	Rsvp answer(Link link, boolean going, CurrentUser user) {
+	Rsvp answer(Link link, boolean going, boolean onlyIfUnanswered, CurrentUser user) {
 		lookup(link, user);
-		repository.answer(link.memberId(), link.playDate(), going);
+		repository.answer(link.memberId(), link.playDate(), going, onlyIfUnanswered);
 		return lookup(link, user);
 	}
 

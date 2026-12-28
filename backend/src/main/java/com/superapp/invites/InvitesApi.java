@@ -63,7 +63,7 @@ class InvitesApi {
 
 	}
 
-	record AnswerInput(@NotNull @Size(max = 200) String token, @NotNull Boolean going) {
+	record AnswerInput(@NotNull @Size(max = 200) String token, @NotNull Boolean going, Boolean onlyIfUnanswered) {
 
 	}
 

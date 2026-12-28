@@ -1555,20 +1555,6 @@
 
 /* ---------- invitation reply letter ---------- */
 
-.phantom-ledger__rsvp {
-  --letter-ink: #30261e;
-  --letter-red: #922b1c;
-  --letter-gold: #997746;
-  --letter-paper: #fcf3dc;
-  --letter-script: 'Dancing Script', 'Segoe Script', Georgia, cursive;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  place-items: center;
-  min-block-size: 100dvh;
-  padding: clamp(12px, 2.5vh, 36px) clamp(10px, 3vw, 32px);
-  background: url('./letter/paper.svg?inline'), radial-gradient(ellipse at center, #43382d, #181512 78%);
-}
-
 .phantom-ledger__rsvp-card {
   --focus-ring: var(--letter-ink);
   --reply-button-height: 44px;
@@ -1588,7 +1574,11 @@
   font: 400 16px / 1.6 'Lora', Georgia, serif;
   overflow-wrap: anywhere;
   text-align: center;
-  animation: phantom-ledger-slide var(--duration-slow) var(--ease-snap) backwards;
+  animation: phantom-ledger-unfold var(--duration-slow) ease-out backwards;
+}
+
+@keyframes phantom-ledger-unfold {
+  from { opacity: 0; transform: perspective(960px) translateY(10px) rotateX(-6deg); }
 }
 
 .phantom-ledger__rsvp-card::before {
