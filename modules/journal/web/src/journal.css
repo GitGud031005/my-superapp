@@ -155,7 +155,6 @@
   border-radius: 12px;
   cursor: pointer;
 }
-.jr .tiptap img.ProseMirror-selectednode { outline: 2px solid #252523; outline-offset: 3px; }
 .jr .tiptap ::selection { background: rgb(73 106 163 / 22%); color: inherit; }
 
 .jr-week {

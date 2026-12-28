@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
-import { FileLock2, FolderOpen, LockKeyhole } from 'lucide-react';
+import { Download, FileLock2, FolderOpen, LockKeyhole } from 'lucide-react';
 import type { Source } from './database';
-import { fileMessage } from './diaryFile';
+import { backupBeforeMigration, fileMessage } from './diaryFile';
+import { written } from './journal';
+import { downloadBackup } from './storage';
 
 type Connect = (password: string, file?: File) => Promise<void>;
 
@@ -14,8 +16,10 @@ export function FileAccess({ source, access, saving, failed }: {
   const [chosen, setChosen] = useState<File>();
   const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  const [exported, setExported] = useState(false);
   const [busy, setBusy] = useState(false);
   const target = chosen ?? (source.mode === 'file' ? source.header.handle : undefined);
+  const legacy = source.mode === 'migrate' ? Object.values(source.entries) : null;
   const setup = !target && (source.mode === 'create' || source.mode === 'migrate');
   const canChoose = !failed && (source.mode === 'create' || source.mode === 'file');
   if (!window.crypto?.subtle) return <p role="alert">Hãy mở trang qua HTTPS hoặc localhost để mã hóa nhật ký.</p>;
@@ -27,14 +31,21 @@ export function FileAccess({ source, access, saving, failed }: {
     <form className="jr-password" key={target?.name ?? source.mode} onSubmit={async e => {
       e.preventDefault();
       if (busy || saving) return;
-      const fields = new FormData(e.currentTarget);
+      const form = e.currentTarget;
+      const backupOnly = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'backup';
+      const fields = new FormData(form);
+      setExported(false);
       const password = String(fields.get('password'));
       if (setup && password.trim().length < 8) return setError('Cần ít nhất 8 ký tự.');
       if (setup && password !== fields.get('repeat')) return setError('Hai mật khẩu chưa khớp.');
       setBusy(true);
       setError('');
       try {
-        await access(password, chosen);
+        if (backupOnly) {
+          downloadBackup(await backupBeforeMigration(source, password));
+          form.reset();
+          setExported(true);
+        } else await access(password, chosen);
       } catch (reason) {
         setError(fileMessage(reason));
       } finally {
@@ -42,8 +53,9 @@ export function FileAccess({ source, access, saving, failed }: {
       }
     }}>
       {setup && <div className="jr-notice">
-        <p>{source.mode === 'migrate'
-          ? 'Đặt mật khẩu để mã hóa nhật ký cũ và tiếp tục viết trên máy này.'
+        {legacy && <p><strong>Tìm thấy {legacy.length} ngày đã lưu, trong đó có {legacy.filter(written).length} ngày có bài viết hoặc ảnh.</strong></p>}
+        <p>{legacy
+          ? 'Đặt mật khẩu để tiếp tục viết trên máy này hoặc tải bản sao mã hóa. Tải bản sao sẽ giữ nguyên dữ liệu cũ.'
           : 'Nhật ký và ảnh được mã hóa và tự lưu trong trình duyệt trên máy này.'}</p>
         <p><strong>Không thể lấy lại mật khẩu.</strong> Hãy sao lưu trước khi xóa dữ liệu trang web hoặc đổi trình duyệt.</p>
       </div>}
@@ -57,6 +69,10 @@ export function FileAccess({ source, access, saving, failed }: {
         <LockKeyhole />{saving ? 'Đang lưu…' : busy ? 'Đang xử lý…' : target ? 'Nhập nhật ký' :
           setup ? source.mode === 'migrate' ? 'Mã hóa nhật ký' : 'Tạo nhật ký' : 'Mở nhật ký'}
       </button>
+      {legacy && <button type="submit" value="backup" className="jr-secondary" disabled={busy || saving}>
+        <Download /> Tải bản sao .dream
+      </button>}
+      {exported && <p role="status">Đã tạo bản sao mã hóa. Hãy kiểm tra thư mục tải xuống. Bản gốc vẫn ở đây.</p>}
     </form>
     {canChoose && <>
       <input hidden ref={picker} type="file" accept=".dream" aria-label="Chọn bản sao .dream" onChange={event => {

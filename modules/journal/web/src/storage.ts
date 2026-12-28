@@ -200,7 +200,7 @@ export function useJournal() {
     setBackupError('');
     try {
       const bytes = await encryptedBackup(draft);
-      if (!locked.current) downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), 'Dream Diary.dream');
+      if (!locked.current) downloadBackup(bytes);
     } catch {
       setBackupError('Không tạo được bản sao. Hãy thử lại trước khi đóng trang.');
     }
@@ -224,6 +224,10 @@ export function download(entries: Entries) {
     return [day, mood, entry.title, plainText(entry.content)].filter(Boolean).join('\n');
   });
   downloadBlob(new Blob([pages.join('\n\n———\n\n')], { type: 'text/plain;charset=utf-8' }), 'Dream Diary 2.0.txt');
+}
+
+export function downloadBackup(bytes: Uint8Array<ArrayBuffer>) {
+  downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), 'Dream Diary.dream');
 }
 
 function downloadBlob(blob: Blob, name: string) {

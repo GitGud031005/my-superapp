@@ -1,0 +1,71 @@
+.jr .tiptap img[data-align=left] { margin-left: 0; }
+.jr .tiptap img[data-align=right] { margin-right: 0; }
+.jr .tiptap img[data-size=small] { width: 32%; }
+.jr .tiptap img[data-size=medium] { width: 60%; }
+.jr .tiptap img[data-size=large] { width: 100%; }
+.jr .tiptap img[data-wrap=false] { clear: both; }
+.jr .tiptap img[data-wrap=true] { float: left; width: 42%; margin: 7px 18px 9px 0; }
+.jr .tiptap img[data-wrap=true][data-align=right] { float: right; margin: 7px 0 9px 18px; }
+.jr .tiptap img[data-wrap=true][data-size=small] { width: 28%; }
+.jr .tiptap img[data-wrap=true][data-size=large] { width: 56%; }
+.jr .tiptap img[data-size]:not([data-size=auto]), .jr .tiptap img[data-wrap=true] { max-height: none; }
+.jr .tiptap img[data-width] { max-height: none; }
+.jr .tiptap img[data-wrap=true] { max-width: 76%; }
+/* The float reserves the full image height, while its zero net width lets
+   the paragraph's two columns start at the top of the same row. */
+.jr .tiptap img[data-wrap=true][data-align=center] {
+  position: relative; z-index: 1; clear: both; float: left;
+  left: 50%; transform: translateX(-50%); margin: 0 -100% 10px 0; max-width: 56%;
+}
+.jr .tiptap img[data-wrap=true][data-align=center] + p {
+  column-count: 2; column-fill: balance;
+  column-gap: calc(var(--gap, 42%) + clamp(18px, 4vw, 36px));
+}
+.jr .tiptap img[data-wrap=true][data-align=center][data-size=small] + p { --gap: 28%; }
+.jr .tiptap img[data-wrap=true][data-align=center][data-size=large] + p { --gap: 56%; }
+.jr .tiptap img[data-wrap=true][data-align=center] + p + * { clear: both; }
+.jr .tiptap img.ProseMirror-selectednode { outline: 2px solid #9184b5; outline-offset: 3px; }
+.jr-photo-tools {
+  position: fixed; z-index: 50; background: #fff; border: 1px solid #e8e7e4;
+  box-shadow: 0 10px 32px #30264c1a, 0 2px 6px #30264c08;
+  border-radius: 18px; padding: 9px; width: min(298px, calc(100vw - 20px));
+  font-size: 13px; font-weight: 650; max-height: calc(100dvh - 20px); overflow: auto;
+}
+.jr-photo-row { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+.jr .jr-photo-row button { gap: 5px; padding: 0 7px; }
+.jr .jr-photo-row .lucide { width: 17px; height: 17px; }
+.jr .jr-photo-row button[aria-pressed=true] { background: #eee9fa; color: #493c67; }
+.jr .jr-photo-row button[title="Bỏ ảnh đã chọn"]:hover { background: #ffebe6; color: #9f4437; }
+.jr-flow { margin: 8px 0 6px; padding: 3px; border-radius: 12px; background: #f5f5f2; }
+.jr-flow button { flex: 1; }
+.jr .jr-flow button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #0001; color: var(--ink); }
+.jr-size { font-size: 12px; padding: 4px 8px; gap: 12px; color: var(--muted); }
+.jr .jr-size input { flex: 1; min-width: 0; cursor: ew-resize; accent-color: #7357ae; height: 24px; }
+.jr-size output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.jr-resize { position: fixed; z-index: 49; pointer-events: none; }
+.jr dialog.jr-crop { width: min(640px, 94vw); padding: 0; overflow: auto; }
+.jr-crop > div { padding: 18px; }
+.jr-crop p { text-align: center; margin: 12px 0 18px; color: var(--muted); font-size: 13px; }
+.jr-crop .jr-photo-row:last-child button:first-child { margin-right: auto; }
+.jr .jr-crop .jr-primary { padding: 10px 14px; }
+.jr-canvas { width: fit-content; max-width: 100%; margin: 22px auto 24px; position: relative; }
+.jr-canvas img { display: block; max-width: 100%; max-height: 52dvh; }
+.jr-crop-mask { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.jr-crop-mask > div { position: absolute; box-shadow: 0 0 0 100vmax #12121d88; }
+.jr-frame {
+  position: absolute; touch-action: none; cursor: move;
+  outline: 2px solid #8f74ca; user-select: none;
+  background: linear-gradient(to right, #fff8 1px, transparent 1px), linear-gradient(#fff8 1px, transparent 1px);
+  background-size: calc(100% / 3) calc(100% / 3);
+}
+.jr :is(.jr-frame, .jr-resize) button { position: absolute; width: 34px; height: 34px; background: transparent; cursor: nwse-resize; touch-action: none; pointer-events: auto; }
+.jr :is(.jr-frame, .jr-resize) button::after { content: ''; width: 13px; height: 13px; border-radius: 50%; background: #6f4bb1; border: 2px solid white; box-shadow: 0 1px 5px #30234677; }
+:is(.jr-frame, .jr-resize) [data-corner^=n] { top: -17px; }
+:is(.jr-frame, .jr-resize) [data-corner^=s] { bottom: -17px; }
+:is(.jr-frame, .jr-resize) [data-corner$=e] { right: -17px; }
+:is(.jr-frame, .jr-resize) [data-corner$=w] { left: -17px; }
+.jr :is(.jr-frame, .jr-resize) :is([data-corner=ne], [data-corner=sw]) { cursor: nesw-resize; }
+@media (prefers-reduced-motion: no-preference) {
+  .jr-photo-tools { animation: jr-photo-in .16s ease-out; }
+  @keyframes jr-photo-in { from { opacity: 0; transform: translateY(4px); } }
+}

@@ -1,11 +1,19 @@
 import Highlight from '@tiptap/extension-highlight';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Bold, BookMarked, Highlighter, ImagePlus, Italic, List, Quote, Redo2, Underline, Undo2, X } from 'lucide-react';
+import { Bold, BookMarked, Highlighter, ImagePlus, Italic, List, Quote, Redo2, Underline, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { colors, type Entry } from './journal';
 import { insertPhoto, Photo } from './photos';
+import { PhotoTools } from './PhotoTools';
 import { memoryTitles } from './lookback';
+
+// Keep sizing outside ProseMirror's editable DOM. Each photo controls only its
+// own following paragraph, including after a paste, undo or view redraw.
+const centerGaps = Array.from({ length: 91 }, (_, index) => {
+  const width = index + 10;
+  return `.jr .tiptap img[data-wrap=true][data-align=center][data-width="${width}"] + p { --gap: ${Math.min(width, 56)}%; }`;
+}).join('\n');
 
 const colorNames = ['Vàng', 'Xanh lá', 'Tím', 'Xanh dương', 'Hồng'];
 
@@ -33,11 +41,13 @@ interface Props {
 export function Writer({ entry, change, openLines }: Props) {
   const [color, setColor] = useState(colors[0]);
   const picker = useRef<HTMLInputElement>(null);
+  const [hidden, setHidden] = useState(false);
   const [photoStatus, setPhotoStatus] = useState('');
   async function addImage(target: Editor, file: File) {
     setPhotoStatus('Đang chèn ảnh…');
     try {
       await insertPhoto(target, file);
+      setHidden(false);
       setPhotoStatus('');
     } catch (error) {
       setPhotoStatus(error instanceof Error && error.name === 'Error' ? error.message : 'Không đọc được ảnh này.');
@@ -62,6 +72,7 @@ export function Writer({ entry, change, openLines }: Props) {
         return true;
       },
     },
+    onSelectionUpdate: () => setHidden(false),
     onUpdate: ({ editor }) => change({ content: editor.getJSON() }),
   });
   const state = useEditorState({
@@ -69,7 +80,8 @@ export function Writer({ entry, change, openLines }: Props) {
     selector: ({ editor: e }) => e && ({
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'),
       bullet: e.isActive('bulletList'), quote: e.isActive('blockquote'),
-      photo: e.isActive('photo'),
+      photo: e.isActive('photo') && e.state.selection.to === e.state.selection.from + 1
+        ? { pos: e.state.selection.from, attrs: e.getAttributes('photo') } : null,
       selected: !e.state.selection.empty && !e.isActive('photo'),
       highlighted: !e.state.selection.empty && e.isActive('highlight'),
       activeColor: !e.state.selection.empty && colors.find(value => e.isActive('highlight', { color: value })),
@@ -128,9 +140,8 @@ export function Writer({ entry, change, openLines }: Props) {
           if (file) void addImage(editor, file);
         }} />
       {photoStatus && <p role="status">{photoStatus}</p>}
-      {state.photo && <button className="jr-action jr-danger" onClick={() => chain().deleteSelection().run()}>
-        <X /> Bỏ ảnh đã chọn
-      </button>}
+      {state.photo && !hidden && <PhotoTools key={state.photo.pos} editor={editor} {...state.photo}
+        dismiss={() => setHidden(true)} />}
       <input className="jr-title" placeholder="Tiêu đề" aria-label="Tiêu đề" value={entry.title}
         onFocus={() => {
           if (!editor.state.selection.empty) editor.commands.setTextSelection(editor.state.selection.to);
@@ -139,7 +150,18 @@ export function Writer({ entry, change, openLines }: Props) {
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) editor.commands.focus('start');
         }} />
-      <EditorContent className={state.empty ? 'jr-body jr-empty' : 'jr-body'} editor={editor}
+      <style>{centerGaps}</style>
+      <EditorContent
+        onContextMenu={event => {
+          const image = event.target;
+          if (!(image instanceof HTMLImageElement) || !image.parentNode) return;
+          event.preventDefault();
+          const index = Array.from(image.parentNode.childNodes).indexOf(image);
+          editor.commands.setNodeSelection(editor.view.posAtDOM(image.parentNode, index));
+          setHidden(false);
+        }}
+        onClick={event => { if (event.target instanceof HTMLImageElement) setHidden(false); }}
+        className={state.empty ? 'jr-body jr-empty' : 'jr-body'} editor={editor}
         onKeyDown={event => {
           if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'h') {
             event.preventDefault();

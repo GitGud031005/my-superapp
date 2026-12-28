@@ -75,6 +75,28 @@ describe('journal', () => {
     } finally { Reflect.deleteProperty(navigator, 'storage'); }
   });
 
+  it('makes a copy before migration without replacing or showing the old entries', async () => {
+    const key = 'journal.v1.day.2026-02-01';
+    const raw = JSON.stringify({ title: 'Riêng tư', bookmarked: false });
+    localStorage.setItem(key, raw);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn().mockReturnValue('blob:backup');
+      static revokeObjectURL = vi.fn();
+    });
+    render(<Journal />);
+    expect(await screen.findByText(/Tìm thấy 1 ngày đã lưu/)).toBeInTheDocument();
+    expect(screen.queryByText('Riêng tư')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới'), password);
+    fireEvent.change(screen.getByLabelText('Nhập lại mật khẩu'), password);
+    fireEvent.click(screen.getByText('Tải bản sao .dream'));
+    expect(await screen.findByRole('status', {}, { timeout: 5000 })).toHaveTextContent('Bản gốc vẫn ở đây');
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText('Mật khẩu mới')).toHaveValue('');
+    expect(localStorage.getItem(key)).toBe(raw);
+    expect(await (await database()).count('pages')).toBe(0);
+  });
+
   it('keeps old entries on failed migration and only opens after a successful retry', async () => {
     const id = 'journal.v1.day.' + dateKey(new Date());
     const raw = JSON.stringify({ title: 'Kỷ niệm', bookmarked: false });
@@ -384,6 +406,45 @@ describe('journal', () => {
     expect((await onDisk()).settings.labels[0]).toBe('Mùa hè');
   });
 
+  it('selects the inserted photo between paragraphs and resumes writing beside it', async () => {
+    await openDiary();
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 400, close: vi.fn() }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/webp;base64,AAAA');
+    const body = screen.getByLabelText('Nội dung nhật ký') as HTMLElement & { editor: Editor };
+    act(() => {
+      body.editor.commands.setContent('<p>TrướcSau</p>');
+      body.editor.commands.setTextSelection(6);
+    });
+    const file = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Chọn ảnh'), { target: { files: [file] } });
+    await screen.findByTitle('Căn trái');
+    expect(body.editor.state.doc.nodeAt(body.editor.state.selection.from)?.type.name).toBe('photo');
+    fireEvent.click(screen.getByText('Chữ bên cạnh'));
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('data-align', 'center');
+    fireEvent.click(screen.getByTitle('Căn trái'));
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('data-wrap', 'true');
+    fireEvent.click(screen.getByTitle('Đóng bảng ảnh'));
+    act(() => { body.editor.commands.insertContent('Viết tiếp '); });
+    expect(body.querySelectorAll('p')[1]).toHaveTextContent('Viết tiếp Sau');
+    fireEvent.contextMenu(screen.getByAltText('Ảnh nhật ký'));
+    fireEvent.click(screen.getByTitle('Căn giữa'));
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('data-wrap', 'true');
+    fireEvent.click(screen.getByText('Dòng riêng'));
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('data-align', 'center');
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('data-wrap', 'false');
+    fireEvent.click(screen.getByTitle('Cắt ảnh'));
+    fireEvent.click(screen.getByText('Hủy'));
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('src', 'data:image/webp;base64,AAAA');
+    fireEvent.change(screen.getByLabelText('Chọn ảnh'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getAllByAltText('Ảnh nhật ký')).toHaveLength(2));
+    expect(body.editor.view.nodeDOM(body.editor.state.selection.from)).toBe(screen.getAllByAltText('Ảnh nhật ký')[1]);
+    fireEvent.contextMenu(screen.getAllByAltText('Ảnh nhật ký')[0]);
+    fireEvent.click(screen.getByTitle('Căn phải'));
+    expect(screen.getAllByAltText('Ảnh nhật ký')[0]).toHaveAttribute('data-align', 'right');
+    expect(screen.getAllByAltText('Ảnh nhật ký')[1]).toHaveAttribute('data-align', 'center');
+  });
+
   it('resizes and persists a photo-only page, then removes the selected photo', async () => {
     const first = await openDiary();
     const drawImage = vi.fn();
@@ -394,6 +455,35 @@ describe('journal', () => {
     const file = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
     fireEvent.change(screen.getByLabelText('Chọn ảnh'), { target: { files: [file] } });
     await screen.findByAltText('Ảnh nhật ký');
+    await screen.findByRole('group', { name: 'Bố cục ảnh' });
+    fireEvent.click(screen.getByTitle('Căn phải'));
+    fireEvent.click(screen.getByText('Chữ bên cạnh'));
+    fireEvent.change(screen.getByLabelText('Kích thước ảnh'), { target: { value: '37' } });
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveStyle({ width: '37%' });
+    const handle = screen.getByLabelText('Đổi kích thước từ góc dưới trái');
+    const image = screen.getByAltText('Ảnh nhật ký');
+    Object.defineProperty(image.parentElement!, 'clientWidth', { value: 800, configurable: true });
+    vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(new DOMRect(504, 0, 296, 222));
+    handle.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(handle, { clientX: 504, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 464, pointerId: 1 });
+    fireEvent.lostPointerCapture(handle);
+    expect(screen.getByAltText('Ảnh nhật ký')).toHaveStyle({ width: '42%' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTitle('Cắt ảnh')).toBeNull();
+    fireEvent.contextMenu(screen.getByAltText('Ảnh nhật ký'));
+    fireEvent.click(screen.getByTitle('Cắt ảnh'));
+    const preview = screen.getByAltText('Ảnh trước khi cắt');
+    const mask = () => preview.parentElement!.querySelector('.jr-crop-mask');
+    expect(mask()).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText('Góc dưới phải'), { key: 'ArrowLeft' });
+    expect(mask()).not.toBeNull();
+    fireEvent.click(screen.getByText('Đặt lại'));
+    expect(mask()).toBeNull();
+    Object.defineProperties(preview, { naturalWidth: { value: 1600 }, naturalHeight: { value: 1200 } });
+    fireEvent.keyDown(screen.getByLabelText('Góc trên trái'), { key: 'ArrowRight' });
+    fireEvent.click(screen.getByText('Áp dụng'));
+    expect(drawImage).toHaveBeenCalledWith(preview, 32, 0, 1568, 1200, 0, 0, 1568, 1200);
     expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 1600, 1200);
     expect(screen.queryAllByTitle(/· Đã viết/)).toHaveLength(1);
     await saved();
@@ -402,7 +492,11 @@ describe('journal', () => {
     expect(screen.getByAltText('Ảnh nhật ký')).toHaveAttribute('src', 'data:image/webp;base64,AAAA');
     const body = screen.getByLabelText('Nội dung nhật ký') as HTMLElement & { editor: Editor };
     act(() => { body.editor.commands.setNodeSelection(0); });
-    fireEvent.click(screen.getByText('Bỏ ảnh đã chọn'));
+    const photo = screen.getByAltText('Ảnh nhật ký');
+    expect(photo).toHaveAttribute('data-align', 'right');
+    expect(photo).toHaveAttribute('data-wrap', 'true');
+    expect(photo).toHaveAttribute('data-width', '42');
+    fireEvent.click(screen.getByTitle('Bỏ ảnh đã chọn'));
     expect(screen.queryByAltText('Ảnh nhật ký')).toBeNull();
     expect(screen.queryAllByTitle(/· Đã viết/)).toHaveLength(0);
   });

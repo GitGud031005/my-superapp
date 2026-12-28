@@ -74,12 +74,25 @@ export async function openDiary(source: Source, password: string, backup?: File)
   if (source.mode === 'unlock') {
     if (!original.header.salt || original.header.revision !== source.header.revision) throw new StaleSession();
   } else if (password.trim().length < 8) throw new DiaryFileError('Cần ít nhất 8 ký tự.');
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await derive(password, salt);
-  const bytes = await encode(original, key, salt);
+  const { bytes, key, salt } = await encryptInitial(original, password);
   if (original.mode === 'migrate') await decode(bytes, password);
   const header = await writeVault(original.header, bytes, original.legacy);
   return { entries: original.entries, settings: original.settings, header, key, salt };
+}
+
+async function encryptInitial(data: DiaryData, password: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await derive(password, salt);
+  return { bytes: await encode(data, key, salt), salt, key };
+}
+
+// Export the old unprotected journal without committing a migration or deleting anything.
+export async function backupBeforeMigration(source: Source, password: string) {
+  if (source.mode !== 'migrate' || source.header.salt) throw new StaleSession();
+  if (password.trim().length < 8) throw new DiaryFileError('Cần ít nhất 8 ký tự.');
+  const { bytes } = await encryptInitial(source, password);
+  await decode(bytes, password);
+  return bytes;
 }
 
 export function encryptedBackup(data: Session) {

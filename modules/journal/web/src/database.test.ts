@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { database, defaultLabels, derive, readSource, StaleSession } from './database';
 import { hasPhoto, written } from './journal';
-import { encryptedBackup, openDiary, saveDiary, verifyDraft } from './diaryFile';
+import { backupBeforeMigration, encryptedBackup, openDiary, saveDiary, verifyDraft } from './diaryFile';
 
 const day = '2024-02-29';
 const entry = {
@@ -152,4 +152,24 @@ it('rolls back the entire migration if writing the header fails', async () => {
     expect(await (await database()).count('pages')).toBe(0);
     expect((await migration()).entries[day]).toEqual(entry);
   } finally { mock.mockRestore(); }
+});
+
+it('returns a restorable encrypted copy of unprotected entries without changing the original', async () => {
+  const source = await migration();
+  const password = 'recovery test';
+  await expect(backupBeforeMigration(source, 'short')).rejects.toThrow();
+  const bytes = await backupBeforeMigration(source, password);
+  expect(new TextDecoder().decode(bytes)).not.toContain(entry.title);
+  const db = await database();
+  expect(await db.count('header')).toBe(0);
+  expect(await db.count('pages')).toBe(0);
+  expect(await migration()).toEqual(source);
+  // Simulate restoring on a separate empty origin.
+  localStorage.removeItem('journal.v1.day.' + day);
+  localStorage.removeItem('journal.v1.goal');
+  const file = new File([bytes], 'Dream Diary.dream');
+  const restored = await openDiary(await readSource(), password, file);
+  expect(restored.entries[day]).toEqual(entry);
+  expect(restored.settings.goal).toBe(3);
+  await expect(backupBeforeMigration(await readSource(), password)).rejects.toBeInstanceOf(StaleSession);
 });
