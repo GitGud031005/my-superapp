@@ -4,6 +4,7 @@ import { Home } from './Home';
 import { isImmersive } from './modules';
 
 const PhantomLedger = lazy(() => import('@superapp/phantom-ledger-web'));
+const Journal = lazy(() => import('@superapp/journal-web'));
 
 export function App() {
   const { pathname } = useLocation();
@@ -19,6 +20,14 @@ export function App() {
       <main id="main">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route
+            path="/journal/*"
+            element={
+              <Suspense fallback={<p className="shell-status">Đang mở Dream Diary 2.0…</p>}>
+                <Journal />
+              </Suspense>
+            }
+          />
           <Route
             path="/ledger/*"
             element={

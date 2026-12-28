@@ -13,6 +13,12 @@ export const modules: ShellModule[] = [
     description: 'Collect money friends owe and send badminton invites.',
     immersive: true,
   },
+  {
+    path: '/journal',
+    name: 'Dream Diary 2.0',
+    description: 'Viết mỗi ngày, lưu lại cảm xúc và những dòng đáng nhớ.',
+    immersive: true,
+  },
 ];
 
 export function isImmersive(pathname: string): boolean {

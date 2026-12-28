@@ -18,6 +18,10 @@
       "destination": "https://my-superapp-backend.onrender.com/api/:path*"
     },
     {
+      "source": "/journal/:path*",
+      "destination": "/index.html"
+    },
+    {
       "source": "/ledger/:path*",
       "destination": "/index.html"
     }

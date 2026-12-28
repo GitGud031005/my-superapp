@@ -2,7 +2,13 @@
 
 [![CI](https://github.com/GitGud031005/my-superapp/actions/workflows/ci.yml/badge.svg)](https://github.com/GitGud031005/my-superapp/actions/workflows/ci.yml)
 
-A personal superapp: a neutral shell that hosts several feature modules. Each module owns its own UI and its own slice of the backend.
+A personal superapp with a neutral shell. Each module owns its own UI and any backend services it needs.
+
+Dream Diary 2.0 (`/journal`) runs entirely in the browser. Start it with `pnpm dev` after installing dependencies. Each local calendar day has one page. Illustrations repeat by day of the month. **Ngày này năm xưa** opens once a day after unlock when there are matching entries. **Bảng màu** and **Lưu bút** open the annual mood calendar and highlighted quotes.
+
+Dream Diary automatically saves one encrypted diary in IndexedDB for the current browser profile and origin. Use HTTPS or localhost. Choose a password on first use, then enter it on each visit. All pages, dates, photos and settings use the DREAM001 format (AES-GCM with PBKDF2-SHA-256). The password and key are never written to the database. The last memory prompt date is a separate local UI preference. The diary locks after five minutes of inactivity or via the lock icon. There is no password recovery or cloud sync.
+
+The app requests persistent storage, which browsers may decline. Clearing site data, losing the browser profile or ending a private browsing session can remove the diary. **Tùy chọn → Sao lưu mã hóa (.dream)** downloads an encrypted copy, including photos. On an empty profile, choose **Khôi phục từ bản sao .dream** and enter its password. A previously linked file is imported once with read permission and left untouched. Earlier browser entries migrate on unlock or password setup. **Tải văn bản (.txt)** manually exports unencrypted text without photos.
 
 The first module, `phantom-ledger` (working name, not final), is a general debt ledger: friends owe the admin money for group expenses (badminton is just one kind) and for personal charges. It is the only part of the app that uses the Persona 5 Royal design system.
 
@@ -13,6 +19,7 @@ my-superapp/
 ├── apps/
 │   └── web/                  Vite + React + TS shell (neutral styling)
 ├── modules/
+│   ├── journal/web/          daily writing, mood calendar and highlighted quotes
 │   └── phantom-ledger/
 │       └── web/              the module's UI, wrapped in .p5r-scope
 ├── packages/

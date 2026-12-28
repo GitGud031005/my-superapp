@@ -35,7 +35,18 @@ function p5rAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), p5rAssets()],
+  plugins: [
+    react(),
+    p5rAssets(),
+    {
+      name: 'watch-journal-source',
+      apply: 'serve',
+      configureServer({ watcher }) {
+        // Outside the Vite root, newly created files must also trigger import resolution.
+        watcher.add(path.resolve(import.meta.dirname, '../../modules/journal/web/src'));
+      },
+    },
+  ],
   server: {
     proxy: {
       '/api': {

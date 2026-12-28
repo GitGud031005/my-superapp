@@ -3,6 +3,7 @@ RUN corepack enable
 WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
+COPY modules/journal/web/package.json modules/journal/web/package.json
 COPY modules/phantom-ledger/web/package.json modules/phantom-ledger/web/package.json
 COPY packages/p5r-ds/package.json packages/p5r-ds/package.json
 RUN pnpm install --frozen-lockfile

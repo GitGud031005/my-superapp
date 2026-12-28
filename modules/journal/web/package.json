@@ -1,0 +1,31 @@
+{
+  "name": "@superapp/journal-web",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/lora": "^5.2.0",
+    "@fontsource-variable/manrope": "^5.2.0",
+    "@tiptap/extension-highlight": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "idb": "8.0.4",
+    "lucide-react": "1.96.0"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
