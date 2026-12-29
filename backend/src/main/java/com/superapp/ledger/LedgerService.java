@@ -114,7 +114,11 @@ class LedgerService {
 	}
 
 	Expense createExpense(ExpenseInput input) {
-		return repository.expense(repository.insertExpense(expenseData(input))).orElseThrow();
+		if (input.badmintonDate() != null && (!input.badmintonDate().equals(input.date()) || input.type() != ExpenseType.GROUP
+				|| input.total() == null || input.total() <= 0)) {
+			throw new LedgerException(HttpStatus.BAD_REQUEST, "A badminton split requires the session date and a positive group total.");
+		}
+		return repository.expense(repository.insertExpense(expenseData(input), input.badmintonDate())).orElseThrow();
 	}
 
 	Expense updateExpense(UUID id, ExpenseInput input) {

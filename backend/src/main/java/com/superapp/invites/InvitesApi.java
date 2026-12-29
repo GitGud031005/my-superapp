@@ -42,7 +42,15 @@ class InvitesApi {
 
 	}
 
-	record PendingOutbox(LocalDate playDate, List<UUID> memberIds) {
+	record SplitReminder(LocalDate playDate, long sendAt) {
+
+	}
+
+	record SplitReview(LocalDate playDate, String venue, List<UUID> memberIds, boolean recorded) {
+
+	}
+
+	record PendingOutbox(LocalDate playDate, List<UUID> memberIds, SplitReminder splitReminder) {
 
 	}
 

@@ -69,6 +69,7 @@ export interface Expense {
 }
 
 export interface ExpenseInput {
+  badmintonDate?: string;
   type: ExpenseType;
   date: string;
   note: string;
@@ -188,6 +189,16 @@ export interface Rsvp {
 }
 
 const BADMINTON = `${ADMIN}/badminton`;
+
+export interface SplitReview {
+  playDate: string;
+  venue: string;
+  memberIds: string[];
+  recorded: boolean;
+}
+
+export const getSplitReview = (date?: string) =>
+  request<SplitReview>('GET', `${BADMINTON}/split${date ? '?date=' + encodeURIComponent(date) : ''}`);
 
 export const getInvites = () => request<Invites>('GET', BADMINTON);
 export const saveInviteSchedule = (schedule: InviteSchedule) => request<Invites>('PUT', `${BADMINTON}/schedule`, null, schedule);

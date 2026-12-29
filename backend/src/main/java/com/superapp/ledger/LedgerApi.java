@@ -35,7 +35,8 @@ final class LedgerApi {
 
 	record ExpenseInput(@NotNull ExpenseType type, @NotNull LocalDate date, @NotBlank @Size(max = 200) String note,
 			@NotEmpty @Size(max = 200) List<@Valid @NotNull ParticipantInput> participants, @Min(0) @Max(1000) Integer ownerShares,
-			@Min(-MAX_AMOUNT) @Max(MAX_AMOUNT) Long shareAmount, @Min(-MAX_AMOUNT * 100) @Max(MAX_AMOUNT * 100) Long total) {
+			@Min(-MAX_AMOUNT) @Max(MAX_AMOUNT) Long shareAmount, @Min(-MAX_AMOUNT * 100) @Max(MAX_AMOUNT * 100) Long total,
+			LocalDate badmintonDate) {
 
 	}
 

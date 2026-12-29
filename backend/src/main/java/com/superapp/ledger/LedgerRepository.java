@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -133,18 +134,21 @@ class LedgerRepository {
 				null, rs.getObject("created_at", OffsetDateTime.class), null);
 	}
 
-	UUID insertExpense(ExpenseData data) {
+	UUID insertExpense(ExpenseData data, LocalDate badmintonDate) {
 		UUID id = jdbc.sql("""
-				INSERT INTO ledger.expense (type, occurred_on, note, share_amount, owner_shares)
-				VALUES (:type, :date, :note, :shareAmount, :ownerShares) RETURNING id
+				INSERT INTO ledger.expense (type, occurred_on, note, share_amount, owner_shares, badminton_date)
+				VALUES (:type, :date, :note, :shareAmount, :ownerShares, :badmintonDate)
+				ON CONFLICT (badminton_date) DO NOTHING RETURNING id
 				""")
+			.param("badmintonDate", badmintonDate, Types.DATE)
 			.param("type", data.type().name())
 			.param("date", data.date())
 			.param("note", data.note())
 			.param("shareAmount", data.shareAmount())
 			.param("ownerShares", data.ownerShares())
 			.query(UUID.class)
-			.single();
+			.optional()
+			.orElseThrow(() -> new LedgerException(HttpStatus.CONFLICT, "This badminton session has already been recorded."));
 		insertShares(id, data.shares());
 		return id;
 	}

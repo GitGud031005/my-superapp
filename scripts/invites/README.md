@@ -9,6 +9,23 @@ It shows the date, time, venue and optional court number without reply buttons. 
 weekly schedule. Clear it to hide it from the notice. It never changes attendance. Declined guests receive nothing.
 The daily job checks replies again before rendering a message and skips anyone already sent a mail that day.
 
+## Private split review
+
+After deploying the Ledger update, replace the existing Apps Script file with `send-invites.gs` and save it.
+Keep the existing daily trigger. Run `scheduleSplitReview` once as the Ledger owner to grant permissions
+and pick up today's session, or run it again after changing today's end time. It never sends guest invitations.
+
+With automatic invitations enabled, the morning job schedules one check for an hour after play ends
+(20:00 finish → around 21:00 Vietnam time). It rechecks the schedule and the expense before sending a
+single private reminder to the Google account that installed the trigger. Keep this script private.
+If a review is overdue, running `scheduleSplitReview` can send that reminder immediately.
+
+The link opens a review for that date after admin sign-in. The attendance tab also offers the latest session.
+The form starts with 240,000 VND for the court and six shuttles at 25,000 VND each. Check the attendees
+and adjust costs or shares before confirming. Ledger rounds each share up to 1,000 VND and excludes
+your own share from debts. Opening or closing a review records nothing. Use expense history to correct
+or reverse a confirmed split. A regular group expense entered separately does not mark a review complete.
+
 ## Setup, once
 
 1. Make a key of at least 32 characters (PowerShell):

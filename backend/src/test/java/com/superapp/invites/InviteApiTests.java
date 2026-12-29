@@ -83,9 +83,13 @@ class InviteApiTests {
 	}
 
 	private void today(String date) {
+		at(date, 8);
+	}
+
+	private void at(String date, int hour) {
 		ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
 		when(clock.getZone()).thenReturn(zone);
-		when(clock.instant()).thenReturn(LocalDate.parse(date).atTime(8, 0).atZone(zone).toInstant());
+		when(clock.instant()).thenReturn(LocalDate.parse(date).atTime(hour, 0).atZone(zone).toInstant());
 	}
 
 	private static RequestPostProcessor user(String email) {
@@ -211,6 +215,54 @@ class InviteApiTests {
 
 	private ResultActions lookup(String token, RequestPostProcessor signedIn) throws Exception {
 		return signedPost("/api/invites/rsvp/lookup", "{\"token\":\"" + token + "\"}", signedIn);
+	}
+
+	@Test
+	void splitIsPrivateUsesTheRightDateAndOnlyChargesOnceAfterReview() throws Exception {
+		enable();
+		String an = recipient("An", AN);
+		String ben = recipient("Ben", "ben@example.com");
+		String boss = recipient("Boss", "boss@example.com");
+		recipient("Chi", "chi@example.com");
+		answer(tokenIn(JsonPath.read(mailFor(an), "$.mails[0].text")), true).andExpect(status().isOk());
+		answer(tokenIn(JsonPath.read(mailFor(ben), "$.mails[0].text")), false, user("ben@example.com")).andExpect(status().isOk());
+		answer(tokenIn(JsonPath.read(mailFor(boss), "$.mails[0].text")), true, user("boss@example.com")).andExpect(status().isOk());
+		assertThat(JsonPath.<Object>read(outbox(), "$.splitReminder")).isNull();
+		today(SATURDAY);
+		long expected = LocalDate.parse(SATURDAY).atTime(22, 0).atZone(clock.getZone()).toInstant().toEpochMilli();
+		assertThat(JsonPath.<Long>read(outbox(), "$.splitReminder.sendAt")).isEqualTo(expected);
+		String split = ADMIN + "/split?date=" + SATURDAY;
+		mvc.perform(get(split).with(user(AN))).andExpect(status().isForbidden());
+		mvc.perform(get(split).with(user("boss@example.com"))).andExpect(status().isConflict());
+		at(SATURDAY, 21);
+		mvc.perform(get(split).with(user("boss@example.com"))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberIds.length()").value(1)).andExpect(jsonPath("$.memberIds[0]").value(an.toString())).andExpect(jsonPath("$.recorded").value(false));
+		today(SUNDAY);
+		mvc.perform(get(split).with(user("boss@example.com"))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberIds.length()").value(1)).andExpect(jsonPath("$.memberIds[0]").value(an.toString()));
+		assertThat(jdbc.sql("SELECT count(*) FROM ledger.expense").query(Integer.class).single()).isZero();
+		String edited = """
+				{"type":"GROUP","date":"%s","badmintonDate":"%s","note":"Badminton","total":390000,"ownerShares":1,
+				 "participants":[{"memberId":"%s","shares":1},{"memberId":"%s","shares":1}]}
+				""".formatted(SATURDAY, SATURDAY, an, ben);
+		String expenses = "/api/ledger/admin/expenses";
+		signedPost(expenses, edited, user(AN)).andExpect(status().isForbidden());
+		signedPost(expenses, edited, user("boss@example.com")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.shareAmount").value(130000)).andExpect(jsonPath("$.totalShares").value(3));
+		signedPost(expenses, edited, user("boss@example.com")).andExpect(status().isConflict());
+		assertThat(jdbc.sql("SELECT count(*) FROM ledger.expense_share").query(Integer.class).single()).isEqualTo(2);
+		mvc.perform(get(split).with(user("boss@example.com"))).andExpect(jsonPath("$.recorded").value(true));
+		at(SATURDAY, 22);
+		assertThat(JsonPath.<Object>read(outbox(), "$.splitReminder")).isNull();
+	}
+
+	@Test
+	void splitReminderHandlesMidnightAndDisabledSchedules() throws Exception {
+		adminPut(ADMIN + "/schedule", schedule(true, "Court A", "21:00", "23:30", "")).andExpect(status().isOk());
+		at(SUNDAY, 0);
+		assertThat(JsonPath.<String>read(outbox(), "$.splitReminder.playDate")).isEqualTo(SATURDAY);
+		adminPut(ADMIN + "/schedule", schedule(false, "Court A", "21:00", "23:30", "")).andExpect(status().isOk());
+		assertThat(JsonPath.<Object>read(outbox(), "$.splitReminder")).isNull();
 	}
 
 	@Test

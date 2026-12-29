@@ -115,7 +115,7 @@ function ScheduleForm({ saved, onSaved }: { saved: InviteSchedule; onSaved: () =
   );
 }
 
-function Answers({ invites }: { invites: Invites }) {
+function Answers({ invites, onSplit }: { invites: Invites; onSplit?: () => void }) {
   const t = useT();
   const { lang } = useLang();
   const { members } = invites;
@@ -127,6 +127,9 @@ function Answers({ invites }: { invites: Invites }) {
   const title = t.badminton.answers(formatDate(invites.playDate, lang));
   return (
     <section className="phantom-ledger__attendance-view" aria-label={title}>
+      {onSplit && (
+        <div><Button variant="light" size="sm" onClick={onSplit}>{t.split.latest}</Button></div>
+      )}
       <h3 className="phantom-ledger__legend">{title}</h3>
       <ul className="phantom-ledger__attendance">
         {groups.map((group) => (
@@ -200,7 +203,7 @@ function Recipients({ members, onChanged }: { members: InvitePerson[]; onChanged
 
 type InviteTab = 'schedule' | 'attendance' | 'recipients';
 
-export function BadmintonInvites() {
+export function BadmintonInvites({ onSplit }: { onSplit?: () => void }) {
   const t = useT();
   const { load, stale, reload, refresh } = useLoad(getInvites);
   const [tab, setTab] = useState<InviteTab>('schedule');
@@ -228,7 +231,7 @@ export function BadmintonInvites() {
                 <section key={id} id={panelId} role="tabpanel" aria-labelledby={`${panelId}-tab`} hidden={tab !== id}
                   tabIndex={id === 'attendance' ? 0 : undefined}>
                   {id === 'schedule' && <ScheduleForm saved={invites.schedule} onSaved={refresh} />}
-                  {id === 'attendance' && <Answers invites={invites} />}
+                  {id === 'attendance' && <Answers invites={invites} onSplit={onSplit} />}
                   {id === 'recipients' && <Recipients members={invites.members} onChanged={refresh} />}
                 </section>
               ))}

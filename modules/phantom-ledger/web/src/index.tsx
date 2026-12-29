@@ -7,6 +7,7 @@ import { I18nProvider } from './I18nProvider';
 import { useT } from './i18nContext';
 import { Ledger } from './Ledger';
 import { RsvpPage } from './RsvpPage';
+import { rememberSplitLink } from './splitLink';
 import './module.css';
 
 type Session = { status: 'loading' } | { status: 'error' } | { status: 'signed-out' } | { status: 'signed-in'; me: Me };
@@ -83,7 +84,7 @@ function Module() {
             <div className="phantom-ledger__stack">
               <p>{t.session.signIn}</p>
               <div>
-                <Button variant="primary" onClick={startGoogleSignIn}>
+                <Button variant="primary" onClick={() => { rememberSplitLink(); startGoogleSignIn(); }}>
                   {t.session.signInButton}
                 </Button>
               </div>

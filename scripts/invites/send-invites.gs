@@ -7,6 +7,14 @@
 
 function sendInvites() {
   const pending = call_('get', '/api/invites/outbox');
+  // A failed private reminder must not prevent the regular invitations from going out.
+  let reminderFailed = false;
+  try {
+    prepareSplitReview_(pending.splitReminder);
+  } catch (error) {
+    reminderFailed = true;
+    console.error(error.message);
+  }
   let sent = 0;
   let failed = 0;
   for (const memberId of pending.memberIds) {
@@ -25,6 +33,57 @@ function sendInvites() {
   console.log(`Sent ${sent} of ${pending.memberIds.length}`);
   // A failed run makes Apps Script mail you about it.
   if (failed) throw new Error(`${failed} invitation(s) failed`);
+  if (reminderFailed) throw new Error('Could not schedule the private split review.');
+}
+
+/** Also safe to run manually after changing today's end time. Never calls the guest sender. */
+function scheduleSplitReview() {
+  prepareSplitReview_(call_('get', '/api/invites/outbox').splitReminder);
+}
+
+// One wake-up per session, in addition to the existing morning trigger. No polling the database.
+function prepareSplitReview_(review) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const triggers = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'sendSplitReview');
+    const sent = properties.getProperty('SPLIT_SENT_DATE');
+    const pending = review && sent !== review.playDate;
+    const key = pending ? `${review.playDate}/${review.sendAt}` : '';
+    if (pending && review.sendAt > Date.now() && properties.getProperty('SPLIT_TIMER') === key && triggers.length) return;
+    triggers.forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+    properties.deleteProperty('SPLIT_TIMER');
+    if (!pending) return;
+    if (review.sendAt > Date.now()) {
+      ScriptApp.newTrigger('sendSplitReview').timeBased().at(new Date(review.sendAt)).create();
+      properties.setProperty('SPLIT_TIMER', key);
+      return;
+    }
+    const to = Session.getEffectiveUser().getEmail();
+    if (!to) throw new Error('Cannot identify the owner of the trigger.');
+    const url = properties.getProperty('APP_URL').replace(/\/+$/, '') + '/ledger?split=' + review.playDate;
+    const date = review.playDate.split('-').reverse().join('/');
+    const subject = 'Chia tiền cầu lông · ' + date;
+    const body = 'Tiền sân 240.000đ + 6 quả cầu × 25.000đ = 390.000đ.\n'
+      + 'Đã chọn sẵn người nhận lời và một phần của bạn. Kiểm tra trước khi ghi nợ.\n' + url;
+    const htmlBody = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:638px;background:#000;color:white;font-family:Arial,sans-serif">'
+      + '<tr><td style="background:#e3001b;padding:18px 24px;font-size:22px;font-weight:900">CHIA TIỀN CẦU LÔNG · ' + date + '</td></tr>'
+      + '<tr><td style="padding:24px"><strong style="font-size:32px;color:#ffdf00">390.000đ</strong>'
+      + '<p>Tiền sân 240.000đ + 6 quả cầu × 25.000đ</p>'
+      + '<p>Đã chọn sẵn người nhận lời và một phần của bạn. Kiểm tra trước khi ghi nợ.</p>'
+      + '<a style="display:inline-block;background:#fff;color:#000;padding:12px 18px;font-weight:bold;text-decoration:none" href="'
+      + url + '">Duyệt trong Ledger →</a></td></tr></table>';
+    MailApp.sendEmail({ to, subject, body, htmlBody });
+    properties.setProperty('SPLIT_SENT_DATE', review.playDate);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function sendSplitReview() {
+  // Re-read the schedule: a session may have moved, been switched off or already been charged.
+  scheduleSplitReview();
 }
 
 /** Sends one mail to you only, and records nothing. */

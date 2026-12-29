@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Expense, Line, Member } from './api';
 import { Ledger } from './Ledger';
+import { rememberSplitLink } from './splitLink';
 import { respond, stubApi } from './testApi';
 import { renderIn, stubResizeObserver } from './testUtils';
 
@@ -64,10 +65,8 @@ const expense: Expense = {
 };
 const reversedExpense = { ...expense, reversedAt: '2024-01-12T10:00:00Z' };
 
-const adminMe = respond(200, { admin: true, member: null });
-
 function adminRoutes(extra: Parameters<typeof stubApi>[0] = {}) {
-  return { 'GET /api/ledger/me': adminMe, 'GET /api/ledger/admin/members': respond(200, members), ...extra };
+  return { 'GET /api/ledger/me': respond(200, { admin: true, member: null }), 'GET /api/ledger/admin/members': respond(200, members), ...extra };
 }
 
 function bodyOf(fetchMock: ReturnType<typeof stubApi>, url: string) {
@@ -76,6 +75,68 @@ function bodyOf(fetchMock: ReturnType<typeof stubApi>, url: string) {
 }
 
 const rowNames = () => screen.getAllByRole('rowheader').map((header) => header.textContent);
+
+describe('badminton split review', () => {
+  const link = '/ledger?split=2027-01-03';
+  const draft = { playDate: '2027-01-03', venue: 'Court A', memberIds: ['m-anna', 'm-ben'], recorded: false };
+  const route = 'GET /api/ledger/admin/badminton/split';
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    sessionStorage.clear();
+  });
+
+  it('only posts after confirmation and uses the edited attendees, costs and owner share', async () => {
+    window.history.replaceState(null, '', link);
+    const api = stubApi(adminRoutes({
+      [route]: respond(200, draft),
+      'POST /api/ledger/admin/expenses': respond(201, expense),
+    }));
+    renderIn(<Ledger email="boss@example.com" />);
+    expect(await screen.findByText('390.000đ', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(api.mock.calls.some(([url]) => url.endsWith('/split?date=2027-01-03'))).toBe(true);
+    expect(screen.getByText('3 shares · 130.000đ per share')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anna', pressed: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ben', pressed: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cara', pressed: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fewer Shuttles used' }));
+    fireEvent.change(screen.getByDisplayValue('240k'), { target: { value: '250k' } });
+    expect(screen.getByText('3 shares · 125.000đ per share')).toBeInTheDocument();
+    expect(api.mock.calls.every(([, options]) => options?.method !== 'POST')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and record debts' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(bodyOf(api, '/api/ledger/admin/expenses').body).toEqual({
+      type: 'GROUP', date: draft.playDate, badmintonDate: draft.playDate, note: 'Badminton · Court A',
+      total: 375000, ownerShares: 1,
+      participants: [{ memberId: 'm-anna', shares: 1 }, { memberId: 'm-cara', shares: 1 }],
+    });
+  });
+
+  it('restores a link after Google login and does not offer to charge again', async () => {
+    window.history.replaceState(null, '', link);
+    rememberSplitLink();
+    window.history.replaceState(null, '', '/ledger');
+    const api = stubApi(adminRoutes({ [route]: respond(200, { ...draft, recorded: true }) }));
+    renderIn(<Ledger email="boss@example.com" />);
+    expect(await screen.findByText(/Already recorded/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(api.mock.calls.some(([url]) => url.endsWith('/split?date=2027-01-03'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Confirm and record debts' })).not.toBeInTheDocument();
+  });
+
+  it('allows manual selection when nobody replied, rejects negative costs and cancels without writing', async () => {
+    window.history.replaceState(null, '', link);
+    const api = stubApi(adminRoutes({ [route]: respond(200, { ...draft, memberIds: [] }) }));
+    renderIn(<Ledger email="boss@example.com" />);
+    expect(await screen.findByText('1 share · 390.000đ per share', {}, { timeout: 5000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Anna', pressed: false }));
+    fireEvent.change(screen.getByDisplayValue('25k'), { target: { value: '-25k' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and record debts' }));
+    expect(await screen.findByText(/Enter non-negative costs/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.mock.calls.every(([, options]) => options?.method !== 'POST')).toBe(true);
+  });
+});
 
 describe('friend view', () => {
   it('shows the balance big, then the history newest first with the share detail', async () => {

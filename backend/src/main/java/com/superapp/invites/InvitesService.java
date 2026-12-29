@@ -24,7 +24,10 @@ import com.superapp.invites.InvitesApi.Overview;
 import com.superapp.invites.InvitesApi.Person;
 import com.superapp.invites.InvitesApi.Rsvp;
 import com.superapp.invites.InvitesApi.Schedule;
+import com.superapp.invites.InvitesApi.SplitReminder;
+import com.superapp.invites.InvitesApi.SplitReview;
 import com.superapp.invites.InvitesRepository.Invitation;
+import com.superapp.ledger.BadmintonCharges;
 import com.superapp.ledger.MemberDirectory;
 import com.superapp.ledger.MemberDirectory.Contact;
 
@@ -45,11 +48,14 @@ class InvitesService {
 
 	private final Clock clock;
 
-	InvitesService(InvitesRepository repository, MemberDirectory directory, InviteTokens tokens, Clock clock) {
+	private final BadmintonCharges charges;
+
+	InvitesService(InvitesRepository repository, MemberDirectory directory, InviteTokens tokens, Clock clock, BadmintonCharges charges) {
 		this.repository = repository;
 		this.directory = directory;
 		this.tokens = tokens;
 		this.clock = clock;
+		this.charges = charges;
 	}
 
 	@Transactional(readOnly = true)
@@ -120,20 +126,58 @@ class InvitesService {
 
 	@Transactional(readOnly = true)
 	PendingOutbox outbox() {
-		DueInvitations due = dueInvitations();
-		return new PendingOutbox(due.playDate(), due.requests().stream().map(request -> request.contact().id()).toList());
+		Schedule schedule = schedule();
+		DueInvitations due = dueInvitations(schedule);
+		return new PendingOutbox(due.playDate(), due.requests().stream().map(request -> request.contact().id()).toList(),
+				splitReminder(schedule));
+	}
+
+	// The morning script schedules a single wake-up. Recheck the schedule and any earlier confirmation at send time.
+	private SplitReminder splitReminder(Schedule schedule) {
+		if (!schedule.enabled()) {
+			return null;
+		}
+		LocalDate today = today();
+		LocalDate date = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.of(schedule.playDay())));
+		var sendAt = date.atTime(schedule.endTime()).atZone(clock.getZone()).plusHours(1);
+		if ((!today.equals(date) && !today.equals(sendAt.toLocalDate())) || charges.recorded(date)) {
+			return null;
+		}
+		return new SplitReminder(date, sendAt.toInstant().toEpochMilli());
+	}
+
+	/** Read RSVP answers for the requested session, even when the weekly calendar has rolled over. */
+	@Transactional(readOnly = true)
+	SplitReview splitReview(LocalDate requested, CurrentUser admin) {
+		Schedule schedule = schedule();
+		LocalDate today = today();
+		LocalDate date = requested != null ? requested
+				: today.with(TemporalAdjusters.previousOrSame(DayOfWeek.of(schedule.playDay())));
+		if (date.isAfter(today) || (date.equals(today) && clock.instant().isBefore(date.atTime(schedule.endTime())
+				.atZone(clock.getZone()).toInstant()))) {
+			throw new InviteException(HttpStatus.CONFLICT, "This session has not finished yet.");
+		}
+		Map<UUID, Invitation> answers = repository.invitations(date);
+		boolean recorded = charges.recorded(date);
+		if (!recorded && (schedule.venue().isBlank() || (date.getDayOfWeek().getValue() != schedule.playDay() && answers.isEmpty()))) {
+			throw new InviteException(HttpStatus.NOT_FOUND, "No such badminton session.");
+		}
+		List<UUID> going = directory.contacts().stream()
+			.filter(contact -> !admin.email().equalsIgnoreCase(contact.email()))
+			.filter(contact -> answers.containsKey(contact.id()) && Boolean.TRUE.equals(answers.get(contact.id()).going()))
+			.map(Contact::id).toList();
+		return new SplitReview(date, schedule.venue(), going, recorded);
 	}
 
 	@Transactional(readOnly = true)
 	PendingMail outboxMail(UUID memberId) {
-		DueInvitations due = dueInvitations();
+		DueInvitations due = dueInvitations(schedule());
 		var request = due.requests().stream().filter(item -> item.contact().id().equals(memberId)).findFirst();
 		return new PendingMail(due.playDate(), request);
 	}
 
 	/** Recheck the current reply when fetching each mail, in case someone withdrew after the list was fetched. */
-	private DueInvitations dueInvitations() {
-		Schedule schedule = schedule();
+	private DueInvitations dueInvitations(Schedule schedule) {
 		LocalDate today = today();
 		LocalDate playDate = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.of(schedule.playDay())));
 		LocalDate firstSend = playDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.of(schedule.sendDay())));

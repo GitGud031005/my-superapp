@@ -202,6 +202,20 @@ export const en = {
     saveChanges: 'Save changes',
   },
 
+  split: {
+    title: 'Review badminton split',
+    latest: 'Split the latest session',
+    note: 'Badminton',
+    court: 'Court fee',
+    unit: 'Price per shuttle',
+    count: 'Shuttles used',
+    hint: 'Everyone who accepted plus one share for you. Check who played before confirming.',
+    invalid: 'Enter non-negative costs with a positive total.',
+    confirm: 'Confirm and record debts',
+    recorded: 'Already recorded. Open expense history to edit or reverse this session.',
+    early: 'This session is still in progress. Check back after the scheduled end time.',
+    missing: 'No session found for this date.',
+  },
   badminton: {
     title: 'Badminton invites',
     open: 'Badminton',
@@ -517,6 +531,20 @@ export const vi: Strings = {
     saveChanges: 'Lưu thay đổi',
   },
 
+  split: {
+    title: 'Duyệt chia tiền cầu lông',
+    latest: 'Chia tiền buổi gần nhất',
+    note: 'Cầu lông',
+    court: 'Tiền sân',
+    unit: 'Giá mỗi quả cầu',
+    count: 'Số quả cầu',
+    hint: 'Đã chọn người nhận lời và một phần của bạn. Kiểm tra lại người thực sự đến sân trước khi xác nhận.',
+    invalid: 'Chi phí không được âm và tổng tiền phải lớn hơn 0.',
+    confirm: 'Xác nhận ghi nợ',
+    recorded: 'Buổi này đã được ghi nợ. Vào Lịch sử khoản chi để sửa hoặc hoàn tác.',
+    early: 'Buổi này chưa kết thúc. Hãy quay lại sau giờ đánh.',
+    missing: 'Không tìm thấy buổi đánh vào ngày này.',
+  },
   badminton: {
     title: 'Thư mời cầu lông',
     open: 'Cầu lông',

@@ -16,9 +16,12 @@ import { MyLedger } from './MyLedger';
 import { formatMoney } from './money';
 import { PaymentForm } from './PaymentForm';
 import { PersonalDebtForm } from './PersonalDebtForm';
+import { clearSplitLink, splitDate } from './splitLink';
+import { SplitReviewForm } from './SplitReviewForm';
 import { ledgerStats, sortByDebt } from './view';
 
 type Modal =
+  | { kind: 'split'; date?: string }
   | { kind: 'group'; expense?: Expense; returnTo?: Modal }
   | { kind: 'personal'; expense?: Expense; returnTo?: Modal }
   | { kind: 'member'; member?: Member; returnTo?: Modal }
@@ -57,10 +60,14 @@ function Stat({ label, index, children }: { label: string; index: number; childr
 export function AdminLedger({ mine, refreshMine, topBarSlot }: { mine: Mine | null; refreshMine: () => void; topBarSlot?: HTMLElement | null }) {
   const t = useT();
   const { load, stale, reload, refresh } = useLoad(listMembers);
-  const [modal, setModalState] = useState<Modal | null>(null);
+  const [modal, setModalState] = useState<Modal | null>(() => {
+    const date = splitDate();
+    return date ? { kind: 'split', date } : null;
+  });
+  useEffect(clearSplitLink, []);
   const [notice, setNotice] = useState<string | null>(null);
   const [expenseFilters, setExpenseFilters] = useState<ExpenseFilters>({ status: 'ALL', note: '', date: '' });
-  const current = useRef<Modal | null>(null);
+  const current = useRef<Modal | null>(modal);
   const body = useRef<HTMLDivElement>(null);
   const shownKey = useRef<string | null>(null);
   const openedBy = useRef<HTMLElement | null>(null);
@@ -129,10 +136,15 @@ export function AdminLedger({ mine, refreshMine, topBarSlot }: { mine: Mine | nu
     heading.focus();
   }, [key]);
 
-  const dialog = modal && modalContent(modal);
+  const dialog = modal && (modal.kind !== 'split' || load.status === 'ready') ? modalContent(modal) : null;
 
   function modalContent(from: Modal): { title: string; body: ReactNode } {
     switch (from.kind) {
+      case 'split':
+        return {
+          title: t.split.title,
+          body: <SplitReviewForm date={from.date} members={members} onSaved={(detail) => saved(from, detail)} onCancel={close} />,
+        };
       case 'group':
         return {
           title: from.expense ? t.group.editTitle : t.group.title,
@@ -204,7 +216,7 @@ export function AdminLedger({ mine, refreshMine, topBarSlot }: { mine: Mine | nu
           ),
         };
       case 'badminton':
-        return { title: t.badminton.title, body: <BadmintonInvites /> };
+        return { title: t.badminton.title, body: <BadmintonInvites onSplit={() => setModal({ kind: 'split' })} /> };
       case 'mine':
         return { title: t.friend.myLedger, body: mine && <MyLedger mine={mine} /> };
     }
@@ -322,7 +334,7 @@ export function AdminLedger({ mine, refreshMine, topBarSlot }: { mine: Mine | nu
           topBarSlot,
         )}
 
-      <Dialog open={modal !== null} title={dialog?.title ?? ''} onClose={close} closeLabel={t.close}>
+      <Dialog open={dialog !== null} title={dialog?.title ?? ''} onClose={close} closeLabel={t.close}>
         <div ref={body}>{dialog?.body}</div>
       </Dialog>
     </div>
