@@ -195,35 +195,37 @@ public final class BadmintonInvitationEmail {
 
         String courtCell = number.isEmpty() ? "" : """
                 <td width="26%%" align="center" valign="middle" style="border-left:3px solid #e3001b;color:#ffffff;word-break:break-word">
-                  <div style="font-size:14px;font-weight:bold;letter-spacing:2px;line-height:1.4;text-transform:uppercase">Sân</div>
-                  <strong style="font-size:42px;line-height:1.1;color:#ffdf00">%s</strong>
+                  <div style="font-size:15.5px;font-weight:bold;letter-spacing:2px;line-height:1.4;text-transform:uppercase">Sân</div>
+                  <strong style="font-size:46px;line-height:1.1;color:#ffdf00">%s</strong>
                 </td>
                 """.formatted(escape(number));
 
         String html = """
                 <!doctype html>
                 <html lang="vi">
-                <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+                <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+                  <style>@media screen and (max-width:349px) { .play-time { font-size:30px !important } }</style>
+                </head>
                 <body style="margin:0;padding:0">
                   %s
                   <table role="presentation" align="center" width="100%%" cellpadding="0" cellspacing="0" bgcolor="#000000"
-                        style="margin:0 auto;max-width:576px;table-layout:fixed;border:4px solid #000000;font-family:Arial,sans-serif">
+                        style="margin:0 auto;max-width:638px;table-layout:fixed;border:4px solid #000000;font-family:Arial,sans-serif">
                         <tr><td style="line-height:0">
                           <h1 style="margin:0;color:#ffffff;font:bold 24px/1.15 Arial,sans-serif">%s</h1>
                         </td></tr>
-                        <tr><td style="padding:4px 5%% 22px 7%%">
+                        <tr><td style="padding:5px 5%% 24px 7%%">
                           <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="table-layout:fixed;font-family:Arial,sans-serif">
                             <tr><td style="padding-right:8px;color:#ffffff;word-break:break-word">
-                              <p style="margin:0;color:#ffdf00;font-size:15px;font-weight:bold;letter-spacing:1px;line-height:1.4;text-transform:uppercase">%s</p>
-                              <p style="margin:5px 0;font-size:30px;font-weight:900;letter-spacing:-1px;line-height:1.15">%s</p>
-                              <p style="margin:0;font-size:19px;font-weight:bold;line-height:1.4">%s</p>
+                              <p style="margin:0;color:#ffdf00;font-size:16.5px;font-weight:bold;letter-spacing:1px;line-height:1.4;text-transform:uppercase">%s</p>
+                              <p class="play-time" style="margin:5.5px 0;font-size:33px;font-weight:900;letter-spacing:-1px;line-height:1.15">%s</p>
+                              <p style="margin:0;font-size:21px;font-weight:bold;line-height:1.4">%s</p>
                             </td>%s</tr>
                           </table>
                         </td></tr>
                   </table>
                 </body>
                 </html>
-                """.formatted(HIDDEN_PREHEADER, image(ReminderArt.POSTER, title, 568),
+                """.formatted(HIDDEN_PREHEADER, image(ReminderArt.POSTER, title, 630),
                 escape(date), escape(time), escape(location), courtCell);
         return new Rendered(subject, plainText, html, List.of(ReminderArt.POSTER));
     }

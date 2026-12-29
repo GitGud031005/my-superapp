@@ -81,9 +81,9 @@ class BadmintonInvitationEmailTests {
 				LocalTime.of(20, 0), "Sân <A> & B", "5");
 		assertThat(mail.subject()).isEqualTo("Thư xác nhận");
 		assertThat(mail.html()).contains("Chủ Nhật · 03/01", "18:00–20:00", "Sân &lt;A&gt; &amp; B", ">5</strong>",
-				"Chốt kèo", "display:none", "cid:loi-hen")
+				"Chốt kèo", "display:none", "cid:loi-hen", "max-width:638px", "width=\"630\"")
 			.doesNotContain(mail.subject(), "Ngày mai, y hẹn", "Sân <A>", "<a ", "<button", "/ledger/rsvp",
-					"Phantom Troupe", "cid:mat-na", "#151515");
+					"Phantom Troupe", "cid:mat-na", "#151515", "NGÀY ĐÁNH", "GIỜ LÊN SÂN", "ĐỊA ĐIỂM");
 		assertThat(mail.plainText()).contains("Chốt kèo", "Chủ Nhật · 03/01", "18:00–20:00", "Sân <A> & B · Sân 5")
 			.doesNotContain("http", "&nbsp;", "Vợt thì mai mang", "cớ thua", "Phantom Troupe");
 		assertThat(mail.inlineImages()).hasSize(1).allSatisfy(image -> {
