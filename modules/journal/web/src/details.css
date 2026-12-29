@@ -212,6 +212,7 @@
 }
 .jr-lines {
   display: grid;
+  align-items: start;
   gap: 26px 18px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 30px 3px 6px;
@@ -250,10 +251,7 @@
 .jr-lines strong {
   font: 500 18px/1.7 var(--serif);
   white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 7;
-  overflow: hidden;
+  max-width: 100%;
 }
 .jr-lines strong::before { content: '“'; }
 .jr-lines strong::after { content: '”'; }
