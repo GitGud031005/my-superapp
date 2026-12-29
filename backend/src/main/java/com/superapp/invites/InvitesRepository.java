@@ -27,17 +27,17 @@ class InvitesRepository {
 	}
 
 	Optional<Schedule> schedule() {
-		return jdbc.sql("SELECT enabled, play_day, start_time, end_time, venue, map_url, send_day FROM invites.schedule")
+		return jdbc.sql("SELECT enabled, play_day, start_time, end_time, venue, map_url, send_day, court_number FROM invites.schedule")
 			.query(Schedule.class)
 			.optional();
 	}
 
 	void saveSchedule(Schedule schedule) {
 		jdbc.sql("""
-				INSERT INTO invites.schedule (id, enabled, play_day, start_time, end_time, venue, map_url, send_day)
-				VALUES (1, :enabled, :playDay, :startTime, :endTime, :venue, :mapUrl, :sendDay)
+				INSERT INTO invites.schedule (id, enabled, play_day, start_time, end_time, venue, map_url, send_day, court_number)
+				VALUES (1, :enabled, :playDay, :startTime, :endTime, :venue, :mapUrl, :sendDay, :courtNumber)
 				ON CONFLICT (id) DO UPDATE SET enabled = :enabled, play_day = :playDay, start_time = :startTime,
-					end_time = :endTime, venue = :venue, map_url = :mapUrl, send_day = :sendDay
+					end_time = :endTime, venue = :venue, map_url = :mapUrl, send_day = :sendDay, court_number = :courtNumber
 				""")
 			.param("enabled", schedule.enabled())
 			.param("playDay", schedule.playDay())
@@ -46,6 +46,7 @@ class InvitesRepository {
 			.param("venue", schedule.venue())
 			.param("mapUrl", schedule.mapUrl())
 			.param("sendDay", schedule.sendDay())
+			.param("courtNumber", schedule.courtNumber())
 			.update();
 	}
 

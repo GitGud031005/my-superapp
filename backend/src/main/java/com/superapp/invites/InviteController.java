@@ -28,6 +28,7 @@ import com.superapp.invites.InvitesApi.PreviewInput;
 import com.superapp.invites.InvitesApi.Rsvp;
 import com.superapp.invites.InvitesApi.SentInput;
 import com.superapp.invites.InvitesApi.TokenInput;
+import com.superapp.invites.InvitesService.MailKind;
 
 /**
  * Open to anyone at the security layer. Every method checks the key or the token before it calls the service, because the
@@ -78,7 +79,8 @@ class InviteController {
 	@PostMapping("/preview")
 	Outbox preview(@RequestHeader(name = KEY_HEADER, required = false) String key, @Valid @RequestBody PreviewInput input) {
 		requireKey(key);
-		return mail.render(service.preview(input.email()));
+		var kind = Boolean.TRUE.equals(input.reminder()) ? MailKind.REMINDER : MailKind.INVITATION;
+		return mail.render(service.preview(input.email(), kind));
 	}
 
 	// POST, so the token stays out of access logs.

@@ -67,7 +67,7 @@ function ScheduleForm({ saved, onSaved }: { saved: InviteSchedule; onSaved: () =
     setError('');
     setBusy(true);
     try {
-      await saveInviteSchedule({ ...schedule, venue: schedule.venue.trim(), mapUrl });
+      await saveInviteSchedule({ ...schedule, venue: schedule.venue.trim(), courtNumber: schedule.courtNumber?.trim(), mapUrl });
       setDone(true);
       onSaved();
     } catch (failure) {
@@ -86,10 +86,10 @@ function ScheduleForm({ saved, onSaved }: { saved: InviteSchedule; onSaved: () =
           error={startError || undefined} errorPrefix={`${t.fieldErrorLabel}:`} />
         <TextField label={t.badminton.endTime} type="time" value={schedule.endTime} onChange={(event) => change({ endTime: event.target.value })}
           error={timeError || undefined} errorPrefix={`${t.fieldErrorLabel}:`} />
-        <div className="phantom-ledger__schedule-wide">
-          <TextField label={t.badminton.venue} value={schedule.venue} onChange={(event) => change({ venue: event.target.value })}
-            error={venueError || undefined} errorPrefix={`${t.fieldErrorLabel}:`} maxLength={200} />
-        </div>
+        <TextField label={t.badminton.venue} value={schedule.venue} onChange={(event) => change({ venue: event.target.value })}
+          error={venueError || undefined} errorPrefix={`${t.fieldErrorLabel}:`} maxLength={200} />
+        <TextField label={t.badminton.courtNumber} value={schedule.courtNumber ?? ''} maxLength={12}
+          onChange={(event) => change({ courtNumber: event.target.value })} />
         <div className="phantom-ledger__schedule-wide">
           <TextField label={t.badminton.mapUrl} type="url" hint={t.badminton.mapUrlHint} value={schedule.mapUrl}
             onChange={(event) => change({ mapUrl: event.target.value })} error={mapError || undefined} errorPrefix={`${t.fieldErrorLabel}:`}

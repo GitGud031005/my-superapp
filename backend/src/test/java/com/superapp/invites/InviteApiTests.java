@@ -1,6 +1,8 @@
 package com.superapp.invites;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
@@ -293,6 +295,84 @@ class InviteApiTests {
 
 		today(SUNDAY);
 		assertThat(addressees()).isEmpty();
+	}
+
+	@Test
+	void onlyAcceptedGuestsGetTheNoticeOnceTheDayBefore() throws Exception {
+		enable();
+		String an = recipient("An", AN);
+		String token = tokenForFirstMail();
+		markSent(an);
+		answer(token, true).andExpect(status().isOk());
+		assertThat(pendingIds()).isEmpty();
+		String binh = recipient("Binh", "binh@example.com");
+		String chi = recipient("Chi", "chi@example.com");
+		answer(tokenIn(JsonPath.read(mailFor(chi), "$.mails[0].text")), false, user("chi@example.com"))
+			.andExpect(status().isOk());
+
+		today(FRIDAY);
+		assertThat(pendingIds()).containsExactlyInAnyOrder(an, binh);
+		assertThat(JsonPath.<String>read(mailFor(binh), "$.mails[0].subject")).isEqualTo("Thư thách đấu");
+		String notice = mailFor(an);
+		assertThat(JsonPath.<String>read(notice, "$.mails[0].subject")).isEqualTo("Thư xác nhận");
+		assertThat(JsonPath.<String>read(notice, "$.mails[0].text")).contains("Thứ Bảy · 05/12", "19:00–21:00", "Court A")
+			.doesNotContain("http", "Tiếp chiêu", "Cáo lui");
+		assertThat(JsonPath.<String>read(notice, "$.mails[0].html")).doesNotContain("href=", "/ledger/rsvp", "<button");
+		markSent(an);
+		assertThat(pendingIds()).containsExactly(binh);
+		assertThat(JsonPath.<List<?>>read(mailFor(an), "$.mails")).isEmpty();
+		lookup(token, user(AN)).andExpect(status().isOk()).andExpect(jsonPath("$.going").value(true));
+		today(SATURDAY);
+		assertThat(pendingIds()).containsExactly(binh);
+	}
+
+	@Test
+	void reminderRechecksWithdrawalsAndMailSwitchesWhenFetched() throws Exception {
+		enable();
+		String id = recipient("An", AN);
+		String token = tokenForFirstMail();
+		answer(token, true).andExpect(status().isOk());
+		assertThat(pendingIds()).isEmpty();
+		today(FRIDAY);
+		assertThat(pendingIds()).containsExactly(id);
+		answer(token, false).andExpect(status().isOk());
+		assertThat(JsonPath.<List<?>>read(mailFor(id), "$.mails")).isEmpty();
+		answer(token, true).andExpect(status().isOk());
+		receives(id, false).andExpect(status().isOk());
+		assertThat(pendingIds()).isEmpty();
+		receives(id, true).andExpect(status().isOk());
+		adminPut(ADMIN + "/schedule", schedule(false, "Court A", "19:00", "21:00", "")).andExpect(status().isOk());
+		assertThat(pendingIds()).isEmpty();
+	}
+
+	@Test
+	void reminderUsesTheSavedCourtNumberAndHidesItWhenCleared() throws Exception {
+		String schedule = schedule(true, "Court A", "19:00", "21:00", "");
+		String numbered = schedule.replace("\"playDay\":6", "\"playDay\":6,\"courtNumber\":\" 5 \"");
+		adminPut(ADMIN + "/schedule", numbered).andExpect(status().isOk())
+			.andExpect(jsonPath("$.schedule.courtNumber").value("5"));
+		adminPut(ADMIN + "/schedule", schedule).andExpect(status().isOk());
+		String preview = "{\"email\":\"an@example.com\",\"reminder\":true}";
+		scriptPost("/api/invites/preview", preview)
+			.andExpect(jsonPath("$.mails[0].text").value(containsString("Court A · Sân 5")));
+		adminPut(ADMIN + "/schedule", numbered.replace(" 5 ", "")).andExpect(status().isOk());
+		scriptPost("/api/invites/preview", preview)
+			.andExpect(jsonPath("$.mails[0].text").value(not(containsString(" · Sân"))))
+			.andExpect(jsonPath("$.mails[0].html").value(not(containsString(">Sân</div>"))));
+	}
+
+	@Test
+	void previewingTheNoticeDoesNotSendOrChangeAttendance() throws Exception {
+		enable();
+		String id = recipient("An", AN);
+		scriptPost("/api/invites/preview", "{\"email\":\"an@example.com\",\"reminder\":true}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.mails[0].subject").value("Thư xác nhận"))
+			.andExpect(jsonPath("$.mails[0].inline['loi-hen']").value("loi-hen"))
+			.andExpect(jsonPath("$.mails[0].inline['mat-na']").doesNotExist());
+		assertThat(pendingIds()).containsExactly(id);
+		adminGet().andExpect(jsonPath("$.members[0].going").value(nullValue()))
+			.andExpect(jsonPath("$.members[0].lastSentOn").value(nullValue()));
 	}
 
 	@Test

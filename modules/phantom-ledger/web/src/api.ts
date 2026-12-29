@@ -156,6 +156,7 @@ export interface InviteSchedule {
   startTime: string;
   endTime: string;
   venue: string;
+  courtNumber: string;
   mapUrl: string;
   sendDay: number;
 }

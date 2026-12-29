@@ -17,6 +17,7 @@ import com.superapp.invites.InviteTokens.Link;
 import com.superapp.invites.InvitesApi.Mail;
 import com.superapp.invites.InvitesApi.Outbox;
 import com.superapp.invites.InvitesApi.Schedule;
+import com.superapp.invites.InvitesService.MailKind;
 import com.superapp.invites.InvitesService.MailRequest;
 
 @Component
@@ -36,13 +37,10 @@ class InviteMail {
 		Schedule schedule = request.schedule();
 		LocalDate playDate = request.playDate();
 		UUID memberId = contact.id();
-		String link = publicUrl + "/ledger/rsvp#t=" + tokens.sign(new Link(memberId, playDate));
-		var details = new BadmintonInvitationEmail.Details(playDate,
-				schedule.startTime(), schedule.endTime(), schedule.venue(), mapUrl(schedule), URI.create(link + "&a=yes"),
-				URI.create(link + "&a=no"));
-		long seed = memberId.getMostSignificantBits() ^ memberId.getLeastSignificantBits()
-				^ (playDate.toEpochDay() * 0x9E3779B97F4A7C15L);
-		var rendered = BadmintonInvitationEmail.render(details, BadmintonInvitationEmail.challengeFor(seed));
+		var rendered = request.kind() == MailKind.REMINDER
+				? BadmintonInvitationEmail.reminder(playDate, schedule.startTime(), schedule.endTime(), schedule.venue(),
+						schedule.courtNumber())
+				: invitation(memberId, playDate, schedule);
 
 		Map<String, String> inline = new LinkedHashMap<>();
 		Map<String, String> images = new LinkedHashMap<>();
@@ -52,6 +50,16 @@ class InviteMail {
 		}
 		var mail = new Mail(memberId, contact.email(), rendered.subject(), rendered.html(), rendered.plainText(), inline);
 		return new Outbox(playDate, List.of(mail), images);
+	}
+
+	private BadmintonInvitationEmail.Rendered invitation(UUID memberId, LocalDate playDate, Schedule schedule) {
+		String link = publicUrl + "/ledger/rsvp#t=" + tokens.sign(new Link(memberId, playDate));
+		var details = new BadmintonInvitationEmail.Details(playDate,
+				schedule.startTime(), schedule.endTime(), schedule.venue(), mapUrl(schedule), URI.create(link + "&a=yes"),
+				URI.create(link + "&a=no"));
+		long seed = memberId.getMostSignificantBits() ^ memberId.getLeastSignificantBits()
+				^ (playDate.toEpochDay() * 0x9E3779B97F4A7C15L);
+		return BadmintonInvitationEmail.render(details, BadmintonInvitationEmail.challengeFor(seed));
 	}
 
 	private static URI mapUrl(Schedule schedule) {

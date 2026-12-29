@@ -33,6 +33,17 @@ function sendTestToMe() {
   outbox.mails.forEach((mail) => send_(mail, outbox.images));
 }
 
+/** Preview the day-before notice without changing attendance or the daily outbox. */
+function sendReminderTestToMe() {
+  const email = Session.getEffectiveUser().getEmail();
+  const outbox = call_('post', '/api/invites/preview', { email, reminder: true });
+  const mail = outbox.mails[0];
+  if (outbox.mails.length !== 1 || mail.to.toLowerCase() !== email.toLowerCase() || mail.subject !== 'Thư xác nhận') {
+    throw new Error('Chưa nhận đúng mẫu Thư xác nhận. Chưa gửi email.');
+  }
+  send_(mail, outbox.images);
+}
+
 /** Run once. Replaces any earlier trigger, so running it again is safe. */
 function installDailyTrigger() {
   ScriptApp.getProjectTriggers()

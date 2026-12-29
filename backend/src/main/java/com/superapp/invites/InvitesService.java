@@ -6,6 +6,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,7 +35,7 @@ class InvitesService {
 	static final String OTHER_ACCOUNT = "This invitation belongs to another Google account.";
 
 	private static final Schedule UNSAVED = new Schedule(false, DayOfWeek.SATURDAY.getValue(), LocalTime.of(19, 0),
-			LocalTime.of(21, 0), "", "", DayOfWeek.THURSDAY.getValue());
+			LocalTime.of(21, 0), "", "", DayOfWeek.THURSDAY.getValue(), "");
 
 	private final InvitesRepository repository;
 
@@ -73,8 +74,10 @@ class InvitesService {
 		if (!schedule.mapUrl().isEmpty()) {
 			validateMapUrl(schedule.mapUrl());
 		}
+		// Older clients omit the field. An explicit empty string clears the court number.
+		String courtNumber = schedule.courtNumber() == null ? schedule().courtNumber() : schedule.courtNumber().strip();
 		Schedule cleaned = new Schedule(schedule.enabled(), schedule.playDay(), schedule.startTime(), schedule.endTime(),
-				schedule.venue().strip(), schedule.mapUrl(), schedule.sendDay());
+				schedule.venue().strip(), schedule.mapUrl(), schedule.sendDay(), courtNumber);
 		if (cleaned.enabled() && cleaned.venue().isEmpty()) {
 			throw new InviteException(HttpStatus.BAD_REQUEST, "Write where you play before turning invitations on.");
 		}
@@ -99,7 +102,11 @@ class InvitesService {
 		return overview();
 	}
 
-	record MailRequest(Contact contact, Schedule schedule, LocalDate playDate) {
+	enum MailKind {
+		INVITATION, REMINDER
+	}
+
+	record MailRequest(Contact contact, Schedule schedule, LocalDate playDate, MailKind kind) {
 
 	}
 
@@ -107,53 +114,60 @@ class InvitesService {
 
 	}
 
-	private record DueInvitations(Schedule schedule, LocalDate playDate, List<Contact> contacts) {
+	private record DueInvitations(LocalDate playDate, List<MailRequest> requests) {
 
 	}
 
 	@Transactional(readOnly = true)
 	PendingOutbox outbox() {
 		DueInvitations due = dueInvitations();
-		return new PendingOutbox(due.playDate(), due.contacts().stream().map(Contact::id).toList());
+		return new PendingOutbox(due.playDate(), due.requests().stream().map(request -> request.contact().id()).toList());
 	}
 
 	@Transactional(readOnly = true)
 	PendingMail outboxMail(UUID memberId) {
 		DueInvitations due = dueInvitations();
-		var request = due.contacts().stream()
-			.filter((contact) -> contact.id().equals(memberId))
-			.findFirst()
-			.map((contact) -> new MailRequest(contact, due.schedule(), due.playDate()));
+		var request = due.requests().stream().filter(item -> item.contact().id().equals(memberId)).findFirst();
 		return new PendingMail(due.playDate(), request);
 	}
 
-	/** From the send day until the play day, whoever has not answered gets one mail a day. */
+	/** Recheck the current reply when fetching each mail, in case someone withdrew after the list was fetched. */
 	private DueInvitations dueInvitations() {
 		Schedule schedule = schedule();
 		LocalDate today = today();
 		LocalDate playDate = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.of(schedule.playDay())));
 		LocalDate firstSend = playDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.of(schedule.sendDay())));
-		if (!schedule.enabled() || today.isBefore(firstSend)) {
-			return new DueInvitations(schedule, playDate, List.of());
+		boolean dayBefore = today.equals(playDate.minusDays(1));
+		if (!schedule.enabled() || (!dayBefore && today.isBefore(firstSend))) {
+			return new DueInvitations(playDate, List.of());
 		}
 		Set<UUID> recipients = repository.recipientIds();
 		Map<UUID, Invitation> invitations = repository.invitations(playDate);
-		var contacts = directory.contacts().stream()
-			.filter((contact) -> contact.email() != null && recipients.contains(contact.id()))
-			.filter((contact) -> {
-				Invitation invitation = invitations.get(contact.id());
-				return invitation == null || (invitation.going() == null && !today.equals(invitation.lastSentOn()));
-			})
-			.toList();
-		return new DueInvitations(schedule, playDate, contacts);
+		List<MailRequest> requests = new ArrayList<>();
+		for (Contact contact : directory.contacts()) {
+			if (contact.email() == null || !recipients.contains(contact.id())) {
+				continue;
+			}
+			Invitation invitation = invitations.get(contact.id());
+			if (invitation != null && today.equals(invitation.lastSentOn())) {
+				continue;
+			}
+			Boolean going = invitation == null ? null : invitation.going();
+			if (dayBefore && Boolean.TRUE.equals(going)) {
+				requests.add(new MailRequest(contact, schedule, playDate, MailKind.REMINDER));
+			}
+			else if (going == null && !today.isBefore(firstSend)) {
+				requests.add(new MailRequest(contact, schedule, playDate, MailKind.INVITATION));
+			}
+		}
+		return new DueInvitations(playDate, requests);
 	}
 
 	/**
-	 * One mail for trying things out, never recorded as sent. If a member has this address the buttons work for them,
-	 * otherwise they lead to the "link not valid" page.
+	 * Preview either template without recording a send. Only invitations have reply buttons.
 	 */
 	@Transactional(readOnly = true)
-	MailRequest preview(String email) {
+	MailRequest preview(String email, MailKind kind) {
 		Schedule schedule = schedule();
 		if (schedule.venue().isBlank()) {
 			throw new InviteException(HttpStatus.BAD_REQUEST, "Write where you play first.");
@@ -163,7 +177,7 @@ class InvitesService {
 			.filter((candidate) -> email.strip().equalsIgnoreCase(candidate.email()))
 			.findFirst()
 			.orElseGet(() -> new Contact(new UUID(0, 0), "bạn", email.strip()));
-		return new MailRequest(contact, schedule, nextPlayDate(schedule));
+		return new MailRequest(contact, schedule, nextPlayDate(schedule), kind);
 	}
 
 	void markSent(UUID memberId, LocalDate playDate) {

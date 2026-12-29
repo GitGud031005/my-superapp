@@ -27,7 +27,7 @@ afterEach(() => {
 
 const invites: Invites = {
   configured: true,
-  schedule: { enabled: false, playDay: 6, startTime: '19:00', endTime: '21:00', venue: '', mapUrl: '', sendDay: 4 },
+  schedule: { enabled: false, playDay: 6, startTime: '19:00', endTime: '21:00', venue: '', courtNumber: '', mapUrl: '', sendDay: 4 },
   playDate: '2026-12-05',
   members: [
     { id: 'm-anna', name: 'Anna', email: 'anna@example.com', receives: true, going: true, lastSentOn: '2026-12-03' },
@@ -103,10 +103,13 @@ describe('badminton invites', () => {
     fireEvent.change(screen.getByLabelText('Google Maps link'), { target: { value: '' } });
 
     fireEvent.change(screen.getByLabelText('Court'), { target: { value: ' Court A ' } });
+    fireEvent.change(screen.getByLabelText('Court number'), { target: { value: ' 5 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
 
     expect(await screen.findByText('Schedule saved')).toBeInTheDocument();
-    expect(bodyOf(fetchMock, '/api/ledger/admin/badminton/schedule')).toEqual({ ...invites.schedule, enabled: true, venue: 'Court A' });
+    expect(bodyOf(fetchMock, '/api/ledger/admin/badminton/schedule')).toEqual({
+      ...invites.schedule, enabled: true, venue: 'Court A', courtNumber: '5',
+    });
   });
 });
 

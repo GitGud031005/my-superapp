@@ -52,21 +52,41 @@ final class BadmintonInvitationArtwork {
 
     private static byte[] drawPoster(String day) {
         return png(WIDTH, 470, graphics -> {
-            rings(graphics, 927, 224, 56);
-            graphics.setColor(new Color(33, 0, 6, 92));
-            for (int angle = 10; angle < 370; angle += 21) {
-                graphics.fillArc(-233, -936, 2320, 2320, angle, 3);
-            }
-            graphics.setColor(new Color(72, 0, 9, 190));
-            for (int y = 5; y < 470; y += 13) {
-                for (int x = 5; x < WIDTH; x += 13) {
-                    graphics.fillOval(x, y, 4, 4);
-                }
-            }
+            posterBackground(graphics, 470);
             drawShuttlecock(graphics, 747, 49, 442, 383);
             graphics.rotate(Math.toRadians(-6), 366, 241);
             headline(graphics, "KÈO CẦU", 57, 74, false);
             headline(graphics, day.toUpperCase(VI), 76, 233, true);
+        });
+    }
+
+    private static void posterBackground(Graphics2D graphics, int height) {
+        rings(graphics, 927, 224, 56);
+        graphics.setColor(new Color(33, 0, 6, 92));
+        for (int angle = 10; angle < 370; angle += 21) {
+            graphics.fillArc(-233, -936, 2320, 2320, angle, 3);
+        }
+        graphics.setColor(new Color(72, 0, 9, 190));
+        for (int y = 5; y < height; y += 13) {
+            for (int x = 5; x < WIDTH; x += 13) {
+                graphics.fillOval(x, y, 4, 4);
+            }
+        }
+    }
+
+    static byte[] reminderPoster() {
+        return png(WIDTH, 348, g -> {
+            posterBackground(g, 348);
+            g.setColor(BLACK);
+            g.fillPolygon(new int[]{0, 909, 848, 945, 836, 887, 0},
+                    new int[]{85, 9, 79, 57, 209, 224, 301}, 7);
+            g.rotate(Math.toRadians(-5), 422, 155);
+            tiles(g, "CHỐT KÈO", 24, 60, 796, 190, 130, false);
+            g.rotate(Math.toRadians(5), 422, 155);
+            drawShuttlecock(g, 834, 0, 398, 334);
+            g.setColor(BLACK);
+            g.fillPolygon(new int[]{0, 341, 258, 741, 677, 1240, 1240, 0},
+                    new int[]{318, 293, 321, 274, 302, 271, 348, 348}, 8);
         });
     }
 

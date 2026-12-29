@@ -4,6 +4,10 @@ The backend (`com.superapp.invites`) decides who gets a mail today and builds it
 Script and sends it from your own Gmail.
 
 From the send day until the play day, each switched-on member who has not answered gets one mail a day.
+On the day before play (Vietnam time), members who are still going receive one **Thư xác nhận** instead.
+It shows the date, time, venue and optional court number without reply buttons. The court number comes from the
+weekly schedule. Clear it to hide it from the notice. It never changes attendance. Declined guests receive nothing.
+The daily job checks replies again before rendering a message and skips anyone already sent a mail that day.
 
 ## Setup, once
 
@@ -29,12 +33,17 @@ Changing the key breaks the links in mails already sent. So does moving the play
 member's email does not revoke a link already sent to the wrong address; changing the key does. To stop sending, switch
 invites off in the app.
 
+The existing daily trigger also sends the new notice. To preview it on any day, update the script and run
+`sendReminderTestToMe`. It uses the next scheduled session as sample data even if that session is more than a day away.
+`sendTestToMe` still previews the original challenge.
+
 ## Mail design
 
 The Phantom Troupe design lives in `com.superapp.badminton` under `backend/src/main/java/`. Edit
 `BadmintonInvitationEmail.java` for the HTML and plain-text copy, `BadmintonInvitationArtwork.java` for the inline PNGs,
 and `ChallengeCopy.java` for the challenge letter options. The poster follows the scheduled weekday. The member ID
 and play date determine the letter, so retries and reminders for that session use the same copy.
+The notice uses a single “CHỐT KÈO” banner. The schedule is live text, readable even when images are blocked.
 
 Apps Script lists due members via `GET /api/invites/outbox`, then fetches one rendered message at a time via
 `GET /api/invites/outbox/{memberId}`. It skips members who are no longer due, sends each message with its own inline

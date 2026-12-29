@@ -76,6 +76,23 @@ class BadmintonInvitationEmailTests {
 	}
 
 	@Test
+	void reminderShowsTheScheduleWithoutReplyActionsEvenWithImagesDisabled() {
+		var mail = BadmintonInvitationEmail.reminder(LocalDate.of(2027, 1, 3), LocalTime.of(18, 0),
+				LocalTime.of(20, 0), "Sân <A> & B", "5");
+		assertThat(mail.subject()).isEqualTo("Thư xác nhận");
+		assertThat(mail.html()).contains("Chủ Nhật · 03/01", "18:00–20:00", "Sân &lt;A&gt; &amp; B", ">5</strong>",
+				"Chốt kèo", "display:none", "cid:loi-hen")
+			.doesNotContain(mail.subject(), "Ngày mai, y hẹn", "Sân <A>", "<a ", "<button", "/ledger/rsvp",
+					"Phantom Troupe", "cid:mat-na", "#151515");
+		assertThat(mail.plainText()).contains("Chốt kèo", "Chủ Nhật · 03/01", "18:00–20:00", "Sân <A> & B · Sân 5")
+			.doesNotContain("http", "&nbsp;", "Vợt thì mai mang", "cớ thua", "Phantom Troupe");
+		assertThat(mail.inlineImages()).hasSize(1).allSatisfy(image -> {
+			assertThat(mail.html()).contains("cid:" + image.contentId());
+			assertThat(image.png()).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+		});
+	}
+
+	@Test
 	void accessingAnInlineImageCannotChangeTheCachedPoster() {
 		var original = BadmintonInvitationArtwork.poster("Thứ Bảy");
 		var image = new BadmintonInvitationEmail.InlineImage("an-tich", original);

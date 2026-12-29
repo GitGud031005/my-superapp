@@ -21,7 +21,7 @@ class InvitesApi {
 	record Schedule(boolean enabled, @Min(1) @Max(7) int playDay, @NotNull @JsonFormat(pattern = "HH:mm") LocalTime startTime,
 			@NotNull @JsonFormat(pattern = "HH:mm") LocalTime endTime, @NotNull @Size(max = 200) String venue,
 			@NotNull @Size(max = 500) @Pattern(regexp = "|https://\\S+", message = "must start with https://") String mapUrl,
-			@Min(1) @Max(7) int sendDay) {
+			@Min(1) @Max(7) int sendDay, @Size(max = 12) @Pattern(regexp = "[^\\p{Cc}]*") String courtNumber) {
 
 	}
 
@@ -55,7 +55,7 @@ class InvitesApi {
 
 	}
 
-	record PreviewInput(@NotBlank String email) {
+	record PreviewInput(@NotBlank String email, Boolean reminder) {
 
 	}
 
