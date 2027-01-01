@@ -44,9 +44,6 @@ export function Throwback({ entries, day, select }: Pick<Props, 'entries' | 'day
   const key = days[index] ?? day;
   const entry = days.length ? entries[key] : undefined;
   const years = Number(day.slice(0, 4)) - Number(key.slice(0, 4));
-  const months = years * 12 + Number(day.slice(5, 7)) - Number(key.slice(5, 7));
-  const ago = day.slice(8) !== key.slice(8) ? '1 tuần' :
-    months % 12 ? `${months} tháng` : `${years} năm`;
   const text = plainText(entry?.content).trim();
   return (
     <>
@@ -72,7 +69,7 @@ export function Throwback({ entries, day, select }: Pick<Props, 'entries' | 'day
           <path d="M217 86q0 8-7 10 7 0 7 9 1-8 8-9-8-2-8-10Z" fill="#ffcebf" />
         </svg>
         {entry ? <>
-          <div className="jr-ago">{entry.mood !== undefined && <Face mood={entry.mood} />}{ago} trước</div>
+          <div className="jr-ago">{entry.mood !== undefined && <Face mood={entry.mood} />}{years} năm trước</div>
           <button className="jr-read" onClick={() => select(key)}>
             <strong>{entry.title.trim() || (text ? text : 'Ảnh nhật ký')}</strong>
             {entry.title && text && <em>{text}</em>}
@@ -80,7 +77,7 @@ export function Throwback({ entries, day, select }: Pick<Props, 'entries' | 'day
           </button>
         </> : <>
           <strong>Hẹn bạn ở những ngày sau</strong>
-          <p>Chưa có kỷ niệm trùng ngày. Trang bạn viết hôm nay sẽ trở lại sau một tuần, rồi vào cùng ngày mỗi tháng và mỗi năm.</p>
+          <p>Chưa có trang nhật ký nào được viết vào ngày {format(day).slice(0, 5)} của những năm trước.</p>
         </>}
       </article>
       {days.length > 1 && <div className="jr-pager">

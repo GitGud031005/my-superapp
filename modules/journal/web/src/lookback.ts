@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
-import { colors, shift, written, type Entries } from './journal';
+import { colors, written, type Entries } from './journal';
 
 export const memoryTitles = {
   memories: 'Ngày này năm xưa',
@@ -8,11 +8,10 @@ export const memoryTitles = {
 };
 
 export function anniversaries(entries: Entries, day: string) {
-  const lastWeek = shift(day, -7);
-  const priority = (key: string) => key.slice(5) === day.slice(5) ? 0 : key === lastWeek ? 2 : 1;
-  return Object.keys(entries).filter(key => key < day &&
-    (key.slice(8) === day.slice(8) || key === lastWeek) && written(entries[key]))
-    .sort((a, b) => priority(a) - priority(b) || b.localeCompare(a));
+  const monthDay = day.slice(5);
+  return Object.keys(entries)
+    .filter(key => key < day && key.slice(5) === monthDay && written(entries[key]))
+    .sort().reverse();
 }
 
 export function monthDays(year: number, month: number) {

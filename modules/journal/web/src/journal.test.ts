@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import { anniversaries } from './lookback';
 import { blank, calendarDays, dateKey, localDate, nextMonth, plainText, monday, written } from './journal';
 
 describe('local calendar', () => {
+  it('only shows past years with the same month and day, newest first', () => {
+    const page = { ...blank, title: 'Kỷ niệm' };
+    const others = { '2025-12-25': page, '2025-12-01': page, '2026-01-01': page, '2027-01-01': page };
+    expect(anniversaries(others, '2026-01-01')).toEqual([]);
+    expect(anniversaries({ ...others, '2022-01-01': page, '2025-01-01': page, '2024-01-01': blank },
+      '2026-01-01')).toEqual(['2025-01-01', '2022-01-01']);
+  });
+
+  it('keeps February 29 separate from February 28 and March 1', () => {
+    const page = { ...blank, title: 'Ngày nhuận' };
+    const entries = { '2024-02-29': page, '2028-02-22': page, '2028-01-29': page };
+    expect(anniversaries(entries, '2028-02-29')).toEqual(['2024-02-29']);
+    expect(anniversaries(entries, '2025-02-28')).toEqual([]);
+    expect(anniversaries(entries, '2025-03-01')).toEqual([]);
+  });
+
   it('uses local day keys, with Monday first and Sunday last', () => {
     expect(dateKey(localDate('2026-01-01'))).toBe('2026-01-01');
     expect(nextMonth('2026-01', -1)).toBe('2025-12');
